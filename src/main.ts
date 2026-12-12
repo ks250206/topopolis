@@ -1,3 +1,5 @@
+import { railway } from './railway.ts'
+import { observatory } from './observatory.ts'
 import { remember } from './life.ts'
 import { Climate, weatherNames } from './climate.ts'
 import { avatar } from './avatar.ts'
@@ -34,6 +36,8 @@ function setup() {
 const game = setup()
 const animate = buildWorld(game.scene, game.material)
 const { camera } = game
+const rail = railway(game.scene, game.material)
+let gallery: ReturnType<typeof observatory> | undefined
 const folk = population(game.scene, game.material, game.footprints, game.wakes)
 const follow = avatar(game.scene, game.material)
 let third = false
@@ -55,7 +59,15 @@ function endChat() {
   el('speech').hidden = true
 }
 function say() {
-  if (!walking || player.aboard || player.touring || player.climbing || player.depth || player.flight)
+  if (
+    !walking ||
+    player.transit ||
+    player.aboard ||
+    player.touring ||
+    player.climbing ||
+    player.depth ||
+    player.flight
+  )
     return
   const index = folk.target
   if (index === -1) return
@@ -101,12 +113,25 @@ function sail() {
   player.embark()
   play(false)
   if (player.aboard)
-    notice(touch ? 'スティックの前後で進み、左右で舵を切る' : 'W S で前後進  ·  A D で舵を切る')
+    notice(
+      player.boat.layover
+        ? '全町ツアーに復帰　·　まもなく出航'
+        : touch
+          ? 'スティックの前後で進み、左右で舵を切る'
+          : 'W S で前後進  ·  A D で舵を切る',
+    )
 }
-el('embark').onclick = sail
+el('embark').onclick = () => (player.train ? returnPort() : sail())
 function cruise() {
   const boat = player.boat
+  if (boat.layover && player.aboard) {
+    boat.nextPort()
+    player.yaw = boat.yaw
+    notice(boat.goal.name + 'へ出航')
+    return
+  }
   if (player.aboard && boat.pilot) {
+    boat.cancelTour()
     boat.speed = boat.pilot = 0
     notice('手動操船')
     return
@@ -125,7 +150,17 @@ function cruise() {
 }
 el('launch').onclick = el('voyage').onclick = () => {
   if (dialog.open) dialog.close()
-  cruise()
+  if (!player.boat.circuit) player.allPorts()
+  else if (!player.aboard) {
+    const at = player.boat.destination,
+      rate = player.boat.rate
+    player.voyage(at, at + 1)
+    player.boat.circuit = true
+    player.boat.rate = rate
+  }
+  if (!third) changeView()
+  play(false)
+  notice('全町ツアー　風渡り → 旧居住区　約24 km')
 }
 el('pilot').onclick = cruise
 el('climb').onclick = () => {
@@ -175,10 +210,74 @@ el('toAxis').onclick = () => {
   player.travel(9)
   lift()
 }
+function transitStart() {
+  if (dialog.open) dialog.close()
+  endChat()
+  player.stop()
+  play(false)
+}
+function station(direct = false) {
+  const r = player.train
+  if (!direct && (r ? !r.dwell : player.pier < 0)) return
+  transitStart()
+  player.station()
+  notice('地下施設　·　中央の回廊を抜けて発着口へ')
+}
+function returnPort() {
+  if (!player.visit && !player.train?.dwell) return
+  transitStart()
+  player.returnPort()
+}
+function ride(direct = false) {
+  if (!direct && player.train) {
+    if (player.train.dwell) {
+      player.train.depart()
+      player.yaw = player.train.heading
+      play(false)
+    }
+    return
+  }
+  if (!direct && (!player.visit || player.visit.outside)) return
+  transitStart()
+  player.boardTrain()
+  if (third) changeView()
+  notice(touch ? 'モノレール　·　全駅に停車' : 'モノレール　·　V で車外視点へ')
+}
+function outer() {
+  if (!player.visit || (!player.visit.outside && !player.visit.lock)) return
+  transitStart()
+  player.space()
+  notice(player.visit.outside ? '外殻を離脱　·　上昇後に自由飛行' : '帰還　·　地下施設')
+}
+function shutters() {
+  const v = player.visit
+  if (v && !v.outside && v.console) {
+    v.open = !v.open
+    notice(v.open ? '観測窓を開放' : '観測窓を閉鎖')
+    audio.call(1)
+  }
+}
+function accelerate() {
+  const target = player.train ?? (player.aboard && player.boat.circuit ? player.boat : null)
+  if (target) target.rate = target.rate === 1 ? 3 : target.rate === 3 ? 6 : 1
+}
+el('atStop').onclick = () => (player.visit ? returnPort() : station())
+el('railAction').onclick = () => ride()
+el('shell').onclick = outer
+el('shutter').onclick = shutters
+el('boost').onclick = accelerate
+el('metro').onclick = () => ride(true)
+el('works').onclick = () => station(true)
+el('beyond').onclick = () => {
+  transitStart()
+  player.station(nearestPort(player.z), true)
+  notice('外殻を離脱　·　上昇後に自由飛行')
+}
 function contextual() {
   if (
     speaker >= 0 &&
     (!walking ||
+      player.transit ||
       speaker !== folk.target ||
       player.aboard ||
       player.climbing ||
@@ -190,33 +289,75 @@ function contextual() {
   const visible = walking && !player.touring && !player.climbing && speaker < 0
   const talk = el('speak'),
     boat = el('embark')
-  talk.hidden = !visible || player.aboard || folk.target === -1
+  talk.hidden = !!player.transit || !visible || player.aboard || folk.target === -1
   if (!talk.hidden) {
     const text = neighbors[folk.target].name + 'と話す'
     const title = talk.querySelector('span')!
     if (title.textContent !== text) title.textContent = text
   }
-  boat.hidden = !visible || (!player.canBoard && !player.aboard)
+  const r = player.train,
+    v = player.visit
+  const button = (id: string, show: boolean, text: string) => {
+    const b = el(id)
+    b.hidden = !visible || !show
+    if (!b.hidden && b.lastElementChild!.textContent !== text) b.lastElementChild!.textContent = text
+  }
+  button('atStop', player.pier >= 0 || !!r?.dwell || (!!v && !v.outside), v ? '桟橋へ' : '地下施設')
+  button('shutter', !!v?.console && !v.outside, v?.open ? '窓を閉じる' : '窓を開ける')
+  button('railAction', (!!v && !v.outside) || !!r?.dwell, r ? '発車' : 'モノレール')
+  button('shell', !!v && (v.outside || v.lock), v?.outside ? '施設へ戻る' : '外宇宙へ')
+  button('boost', !!r || (player.aboard && player.boat.circuit), (r ?? player.boat).rate + ' 倍速')
+  boat.hidden = !visible || (!player.canBoard && !player.aboard && !r?.dwell)
   if (!boat.hidden) {
     const title = boat.querySelector('span')!
-    const text = player.aboard ? '舟を降りる' : '舟に乗る'
+    const text = r
+      ? '桟橋へ'
+      : player.aboard
+        ? '舟を降りる'
+        : player.boat.layover
+          ? 'ツアーに戻る'
+          : '舟に乗る'
     if (text !== title.textContent) title.textContent = text
   }
   const vessel = player.boat
   const pilot = el('pilot')
   pilot.hidden = !visible || !player.aboard || !vessel.onCourse
   if (!pilot.hidden) {
-    const text = vessel.pilot ? '手動操船' : ports[vessel.next].name + 'へ'
+    const text = vessel.layover
+      ? '次の港へ'
+      : vessel.pilot
+        ? '手動操船'
+        : ports[vessel.next].name + 'へ'
     const title = pilot.querySelector('span')!
     if (title.textContent !== text) title.textContent = text
   }
+  const journey = el('journey')
+  journey.hidden = !vessel.circuit || !player.aboard || !walking
+  if (!journey.hidden) {
+    const to = vessel.destination
+    const start = ports[to - 1].z
+    const fraction = (start - player.z) / (start - vessel.goal.z)
+    const progress = (to - 1 + fraction) / (ports.length - 1)
+    journey.style.setProperty('--progress', (progress * 100).toFixed(2) + '%')
+    for (const [i, stop] of [...journey.children].entries()) {
+      stop.classList.toggle('called', i < to || (i === to && !!vessel.layover))
+      stop.classList.toggle('next', i === to)
+    }
+  }
   const log = el('almanac')
-  const info = climate.clock + '　' + climate.description + '　' + player.gravity.toFixed(2) + ' G'
+  const info =
+    climate.clock +
+    '　' +
+    (v
+      ? v.outside
+        ? '外宇宙　0 G'
+        : '外殻観測区'
+      : climate.description + '　' + player.gravity.toFixed(2) + ' G')
   if (log.textContent !== info) log.textContent = info
   const water = el('dive'),
     axis = el('axis')
   water.hidden = !visible || (!player.canDive && !player.depth)
-  axis.hidden = !visible || player.location !== 9 || !!player.flight?.returning
+  axis.hidden = !!player.transit || !visible || player.location !== 9 || !!player.flight?.returning
   const diveLabel = player.escaping
     ? '自動浮上を中止'
     : player.underground
@@ -228,6 +369,32 @@ function contextual() {
   const liftLabel = player.flight ? '山頂に戻る' : '中心軸へ'
   if (axis.lastElementChild!.textContent !== liftLabel) axis.lastElementChild!.textContent = liftLabel
   const meter = el('altitude')
+  if (r || v) {
+    meter.hidden = false
+    const text = r
+      ? r.dwell
+        ? ports[r.destination].name + '駅　·　発車まで ' + Math.ceil(r.dwell) + ' 秒'
+        : '次は ' +
+          ports[r.destination].name +
+          '駅　' +
+          (r.remaining / 1000).toFixed(2) +
+          ' km　' +
+          Math.round(r.speed * 3.6) +
+          ' km/h'
+      : v!.outside
+        ? v!.lift < 1
+          ? '観測艇　·　上昇中'
+          : '外殻から ' + Math.round(Math.hypot(v!.x, v!.y + 156) - 148) + ' m'
+        : v!.lock
+          ? '観測艇　·　発着口'
+          : v!.console
+            ? '動力環　·　展望制御盤'
+            : v!.z < -12
+              ? '前方　·　外宇宙発着口'
+              : '動力環の奥へ　·　外宇宙発着口'
+    if (text !== meter.textContent) meter.textContent = text
+    return
+  }
   if (player.depth || player.flight) {
     talk.hidden = true
     meter.hidden = false
@@ -241,8 +408,13 @@ function contextual() {
     const remaining = Math.abs(player.z - vessel.goal.z)
     const distance =
       remaining > 1999 ? (remaining / 1000).toFixed(2) + ' km' : Math.round(remaining) + ' m'
-    const text =
-      !vessel.pilot && !vessel.onCourse
+    const text = vessel.circuit
+      ? '全町ツアー　' +
+        (vessel.destination + 1) +
+        '/7　' +
+        vessel.goal.name +
+        (vessel.layover ? '　出航まで ' + Math.ceil(vessel.layover) + ' 秒' : ' まで ' + distance)
+      : !vessel.pilot && !vessel.onCourse
         ? (canal(player.z) < 12 ? '横運河　' : '手動操船　') + (-player.z / 1000).toFixed(2) + ' km'
         : (vessel.pilot ? '自動航行　' : '') +
           vessel.goal.name +
@@ -310,7 +482,7 @@ function sound() {
   notice(audio.enabled ? '環境音 オン' : '環境音 オフ')
 }
 function resetInput() {
-  player.stop()
+  player.stop(true)
   stickID = lookID = -1
   el('stick').firstElementChild!.removeAttribute('style')
 }
@@ -395,7 +567,6 @@ function mapMode(index: number) {
   chart.height = index === 3 ? 244 : 500
   drawChart(chart, player, index)
   el('routeControls').hidden = index !== 3
-  el('trips').hidden = index === 3
   if (index === 3) setRoute()
   tabs.forEach((tab, i) => tab.setAttribute('aria-pressed', String(i === index)))
   ;[...el('stops').children].forEach((btn, i) => {
@@ -409,12 +580,7 @@ function mapMode(index: number) {
             : i === 0 || i === 10
     ;(btn as HTMLElement).hidden = !visible
   })
-  el('launch').textContent =
-    player.aboard && player.boat.onCourse
-      ? '航行を再開'
-      : nearestPort(player.z)
-        ? '帰りの船旅'
-        : '茜岬へ船旅'
+  el('launch').textContent = player.boat.circuit ? 'ツアー再開' : '全町ツアー'
 }
 function tour() {
   if (dialog.open) dialog.close()
@@ -529,8 +695,11 @@ addEventListener('keydown', (e) => {
     return
   }
   if (e.code === 'KeyV') changeView()
-  if (e.code === 'KeyE') say()
-  if (e.code === 'KeyR') sail()
+  if (e.code === 'KeyE') player.visit ? shutters() : say()
+  if (e.code === 'KeyZ') accelerate()
+  if (e.code === 'KeyJ') ride()
+  if (e.code === 'KeyU') player.visit ? (player.visit.outside ? outer() : returnPort()) : station()
+  if (e.code === 'KeyR') player.train ? returnPort() : sail()
   if (e.code === 'KeyK' && player.aboard && player.boat.onCourse) cruise()
   if (e.code === 'KeyG') tour()
   if (e.code === 'KeyQ') player.keys.add('KeyQ')
@@ -546,10 +715,10 @@ addEventListener('keydown', (e) => {
     notice('天候  ·  ' + weatherNames[climate.weather])
   }
   if (e.code === 'KeyX') {
-    if (player.flight) player.keys.add('KeyX')
+    if (player.flight || player.visit?.outside) player.keys.add('KeyX')
     else dive()
   }
-  if (e.code === 'KeyL') lift()
+  if (e.code === 'KeyL') player.visit ? outer() : lift()
   if (e.code === 'KeyB') sound()
   if (e.code === 'KeyC') photo()
   if (e.code === 'KeyF') {
@@ -608,6 +777,23 @@ function hud() {
     laps = player.laps
     notice('一周達成  ·  800 m')
   }
+  const label = player.train
+    ? player.train.dwell
+      ? { name: ports[player.train.destination].name + '駅', en: 'Helix Line' }
+      : { name: '螺旋モノレール', en: 'Helix Line' }
+    : player.visit
+      ? player.visit.outside
+        ? { name: '外宇宙', en: 'Beyond the Hull' }
+        : { name: ports[player.visit.port].name + '地下施設', en: 'Observation Gallery' }
+      : undefined
+  if (label) {
+    previous = -4
+    if (el('place').textContent !== label.name) {
+      el('place').textContent = label.name
+      el('english').textContent = label.en.toUpperCase()
+    }
+    return
+  }
   const current = player.flight ? -1 : player.underground ? -3 : player.depth ? -2 : player.location
   if (previous === current) return
   previous = current
@@ -638,6 +824,11 @@ function hud() {
     { duration: 450 },
   )
 }
+for (const port of ports) {
+  const pin = document.createElement('i')
+  pin.title = port.name
+  el('journey').appendChild(pin)
+}
 let time = 0,
   last = performance.now()
 function frame(now: number) {
@@ -646,7 +837,12 @@ function frame(now: number) {
   time += dt
   const climbing = player.climbing,
     pilot = player.boat.pilot
+  const cruising = player.boat.circuit,
+    stopped = player.train?.dwell
   if (walking) player.move(dt, audio)
+  if (player.train?.dwell && !stopped) audio.call(3)
+  const tourTitle = player.boat.circuit ? 'ツアー再開' : '全町ツアー'
+  if (el('tourTitle').textContent !== tourTitle) el('tourTitle').textContent = tourTitle
   if (climbing && !player.climbing && player.ascent === 1) notice('日輪岳 登頂  ·  標高 78 m')
   if (
     pilot &&
@@ -654,7 +850,15 @@ function frame(now: number) {
     player.boat.landing !== null &&
     Math.abs(player.z - player.boat.goal.z) < 0.01
   ) {
-    notice(touch ? '到着  ·  舟を降りて桟橋へ' : '到着  ·  R で桟橋へ')
+    notice(
+      cruising
+        ? player.boat.layover
+          ? '寄港　·　下船して自由散策できます'
+          : '全7港を巡りました　·　旧居住区に到着'
+        : touch
+          ? '到着  ·  舟を降りて桟橋へ'
+          : '到着  ·  R で桟橋へ',
+    )
     audio.call(2)
   }
   const cascade = Math.max(
@@ -676,6 +880,8 @@ function frame(now: number) {
     Math.abs(player.boat.speed),
     climate.rain,
     player.depth,
+    player.visit?.outside ? 3 : player.visit ? 2 : player.train ? 1 : 0,
+    player.train?.speed,
   )
   eye.set(player.x, player.y + 1.64 + player.jump + player.bob, player.z)
   folk.update(
@@ -694,20 +900,27 @@ function frame(now: number) {
     camera.zoom = zoom
     camera.updateProjectionMatrix()
   }
-  follow(player, camera, time, dt, third, game.footprints[7], game.wakes)
+  if (!player.visit) follow(player, camera, time, dt, third, game.footprints[7], game.wakes)
+  rail(player.z, player.train, walking ? dt : 0, time, third && camera.zoom < 1.4)
   contextual()
   hud()
-  if (!game.busy()) {
+  if (!game.busy()) draw()
+  requestAnimationFrame(frame)
+}
+function draw() {
+  if (player.visit) {
+    gallery ??= observatory(game.renderer)
+    gallery(player.visit, player.yaw, player.pitch, camera, time, third)
+    game.finish()
+  } else {
     animate(time, camera.position)
     game.lighting(climate)
     game.render(time, player.flight ? player.flight.side * player.flight.mix : 0)
   }
-  requestAnimationFrame(frame)
 }
 function photo() {
   if (dialog.open) dialog.close()
-  animate(time, camera.position)
-  game.render(time, player.flight ? player.flight.side * player.flight.mix : 0)
+  draw()
   canvas.toBlob((blob) => {
     if (!blob) return
     const link = document.createElement('a')

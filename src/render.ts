@@ -519,8 +519,23 @@ export function display(canvas: HTMLCanvasElement) {
       water.visible = true
     }
     renderer.render(scene, camera)
+    finish()
+  }
+  function finish() {
     if (fence) gl.deleteSync(fence)
     fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
   }
-  return { scene, camera, material, lighting, resize, render, busy, footprints, wakes }
+  return {
+    renderer,
+    finish,
+    scene,
+    camera,
+    material,
+    lighting,
+    resize,
+    render,
+    busy,
+    footprints,
+    wakes,
+  }
 }

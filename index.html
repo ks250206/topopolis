@@ -9,7 +9,7 @@
     <meta name="theme-color" content="#102730" />
     <meta
       name="description"
-      content="4本の川が頭上まで巡る円筒世界。水中洞窟から光る中心軸まで探索し、舟で7つの港を巡る一人称・三人称の散策ゲーム。"
+      content="4本の川が頭上まで巡る円筒世界。全7港を舟で巡り、螺旋モノレールや外宇宙からも眺められる一人称・三人称の散策ゲーム。"
     />
     <link rel="icon" href="/mark.svg" />
     <title>TOPOPOLIS — 水環の街</title>
@@ -66,9 +66,9 @@
             <circle cx="12" cy="12" r="1.5" /></svg
           >一周ツアー
         </button>
-        <button id="voyage" title="桟橋から隣町への船旅">
+        <button id="voyage" title="船旅で全7港を巡る">
           <svg viewBox="0 0 24 24"><path d="M2 14h20l-4 5H6zM12 2v12M12 3l-8 8h8m2-6 6 6h-6" /></svg
-          >船旅
+          ><span id="tourTitle">全町ツアー</span>
         </button>
       </div>
       <div id="orbit">
@@ -78,7 +78,13 @@
         ><span id="angle"></span><span id="almanac"></span>
       </div>
       <div id="altitude"></div>
+      <div id="journey" hidden aria-hidden="true"></div>
       <div id="nearby">
+        <button id="boost" hidden><kbd>Z</kbd><span>1 倍速</span></button>
+        <button id="atStop" hidden><kbd>U</kbd><span>地下施設</span></button>
+        <button id="railAction" hidden><kbd>J</kbd><span>モノレール</span></button>
+        <button id="shell" hidden><kbd>L</kbd><span>外宇宙へ</span></button>
+        <button id="shutter" hidden><kbd>E</kbd><span>窓を開ける</span></button>
         <button id="speak"><kbd>E</kbd><span></span></button>
         <button id="pilot" hidden><kbd>K</kbd><span></span></button>
         <button id="dive" hidden><kbd>X</kbd><span>潜る</span></button>
@@ -146,6 +152,20 @@
             <dd><kbd>R</kbd></dd>
             <dt>自動航行の切り替え</dt>
             <dd><kbd>K</kbd> 航路上</dd>
+            <dt>ツアー・列車の倍速</dt>
+            <dd><kbd>Z</kbd> 1 / 3 / 6 倍</dd>
+            <dt>寄港中の出航</dt>
+            <dd><kbd>K</kbd></dd>
+            <dt>桟橋と地下施設の往復</dt>
+            <dd><kbd>U</kbd></dd>
+            <dt>乗車・発車</dt>
+            <dd><kbd>J</kbd></dd>
+            <dt>列車から桟橋へ</dt>
+            <dd><kbd>R</kbd> 停車中</dd>
+            <dt>観測窓の開閉</dt>
+            <dd><kbd>E</kbd> 動力環のそば</dd>
+            <dt>観測艇の発進・帰還</dt>
+            <dd><kbd>L</kbd></dd>
             <dt>潜水・浮上</dt>
             <dd><kbd>X</kbd></dd>
             <dt>山頂と中心軸の往復</dt>
@@ -176,7 +196,13 @@
           桟橋の先で右折し、4つの橋を結ぶ道をたどると一周できます。一周ツアーは最初の橋から自動で歩きます。途中で移動操作をすると、そこから自由に歩けます。
         </p>
         <p>
-          舟は前後入力で進み、左右入力で舵を切ります。降りると水の中では泳ぎます。「船旅」で出発すると、橋をくぐり峡谷を抜けて隣町へ自動で進みます。移動操作で手動に切り替わります。地図の「全航路」で7つの港から目的地を選べます。
+          舟は前後入力で進み、左右入力で舵を切ります。降りると水の中では泳ぎます。「全町ツアー」では風渡りから旧居住区まで7つの港を巡ります。途中の港では12秒停まり、下船中は出航を待ちます。移動操作でツアーを終了して手動操船に切り替わります。地図の「全航路」で行き先を指定して出航することもできます。
+        </p>
+        <p>
+          各港の桟橋から地下施設に入れます。「モノレール」で乗車すると全駅に停まり、終点で折り返します。停車中は地下施設か桟橋に降りられます。
+        </p>
+        <p>
+          地下施設で動力環の左右を通って奥の窓へ進むと、観測艇から外宇宙へ出られます。上昇が終わったら、見たい方向を向いて前進します。
         </p>
         <p>
           地図の「登山ツアー」で日輪岳を自動で登れます。自力で登るときは登山口から灯りの並ぶ道をたどってください。
@@ -196,29 +222,37 @@
       <section id="map">
         <div class="eyebrow">DISTRICT MAP</div>
         <h2>水環の街</h2>
-        <div id="mapMode" class="options">
-          <button>円筒全周</button><button>集落の詳細</button><button>茜航路</button
-          ><button>全航路</button>
-        </div>
-        <canvas id="chart" width="680" height="500" aria-label="現在地の地図"></canvas>
-        <div id="routeControls" hidden>
-          <div id="from"></div>
-          <div class="options">
-            <select aria-label="行き先" id="destination"></select
-            ><button id="depart">出航</button>
+        <div id="atlas">
+          <div id="mapMode" class="options">
+            <button>円筒全周</button><button>集落の詳細</button><button>茜航路</button
+            ><button>全航路</button>
           </div>
-          <small
-            >金色は自動航路。水色の横運河から他の川にも入れます。下の港名を選ぶと直接移動します。</small
-          >
+          <canvas id="chart" width="680" height="500" aria-label="現在地の地図"></canvas>
+          <div id="routeControls" hidden>
+            <div id="from"></div>
+            <div class="options">
+              <select aria-label="行き先" id="destination"></select
+              ><button id="depart">出航</button>
+            </div>
+            <small
+              >金色は自動航路。水色の横運河から他の川にも入れます。港名のボタンで直接移動できます。</small
+            >
+          </div>
         </div>
-        <div id="stops"></div>
-        <div id="trips" class="options">
-          <button id="mapTour">一周ツアー</button><button id="climb">登山ツアー</button
-          ><button id="launch">茜岬へ船旅</button>
-        </div>
-        <div class="options" id="experiences">
-          <button id="reef">水中回廊</button><button id="cave">蛍石の洞窟</button
-          ><button id="toAxis">中心軸へ</button>
+        <div id="itinerary">
+          <div id="stops"></div>
+          <div id="trips" class="options">
+            <button id="mapTour">一周ツアー</button><button id="climb">登山ツアー</button
+            ><button id="launch">全町ツアー</button>
+          </div>
+          <div class="options" id="lines">
+            <button id="metro">モノレール</button><button id="works">地下施設</button
+            ><button id="beyond">外宇宙</button>
+          </div>
+          <div class="options" id="experiences">
+            <button id="reef">水中回廊</button><button id="cave">蛍石の洞窟</button
+            ><button id="toAxis">中心軸へ</button>
+          </div>
         </div>
       </section>
     </dialog>

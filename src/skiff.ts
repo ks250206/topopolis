@@ -21,6 +21,23 @@ export class Skiff {
   // 1 travels towards the northern port. -1 returns to Windward Pier.
   pilot = 0
   destination = 1
+  circuit = false
+  layover = 0
+  rate = 1
+  cancelTour() {
+    this.circuit = false
+    this.layover = 0
+    this.rate = 1
+  }
+  tour() {
+    this.start(1)
+    this.circuit = true
+  }
+  nextPort() {
+    if (!this.circuit || this.layover <= 0) return
+    this.layover = 0
+    this.start(this.destination + 1, true)
+  }
   get goal() {
     return ports[this.destination]
   }
@@ -37,6 +54,7 @@ export class Skiff {
     )
   }
   moor(at: number) {
+    this.cancelTour()
     this.z = ports[at].z
     this.x = courseX(this.z)
     this.speed = this.pilot = 0
@@ -51,8 +69,9 @@ export class Skiff {
     const n = nearestPort(this.z)
     return n ? n - 1 : 1
   }
-  start(to = this.next) {
+  start(to = this.next, continuing = false) {
     if (!this.onCourse || !ports[to] || abs(this.z - ports[to].z) < 0.001) return
+    if (!continuing) this.cancelTour()
     this.destination = to
     this.pilot = this.z > this.goal.z ? 1 : -1
     this.yaw = courseYaw(this.z) + (this.pilot < 0 ? Math.PI : 0)
@@ -74,7 +93,27 @@ export class Skiff {
     return true
   }
   advance(dt: number, gas: number, helm: number, fast: boolean) {
-    if (gas || helm) this.pilot = 0
+    if (gas || helm) {
+      this.cancelTour()
+      this.pilot = 0
+    }
+    if (this.layover > 0) {
+      if (this.layover <= dt) this.nextPort()
+      else this.layover -= dt
+      return
+    }
+    // Substep time acceleration to retain the entire collision-checked route.
+    for (let step = 0; step < this.rate; step++) {
+      this.navigate(dt, gas, helm, fast)
+      if (!this.pilot && this.circuit) {
+        if (Math.abs(this.goal.z - this.z) < 0.0001 && this.destination < ports.length - 1)
+          this.layover = 12
+        else this.cancelTour()
+        break
+      }
+    }
+  }
+  private navigate(dt: number, gas: number, helm: number, fast: boolean) {
     if (this.pilot) {
       const end = this.goal.z
       const speed = Math.min(

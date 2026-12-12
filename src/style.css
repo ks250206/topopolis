@@ -975,3 +975,176 @@ body:has(#speech:not([hidden])) #location {
     bottom: 154px;
   }
 }
+#lines {
+  margin-top: 8px;
+}
+#lines button {
+  font-size: 13px;
+  color: #a5f5ec;
+  border-color: #6accca66;
+}
+#lines button:hover {
+  color: #13272f;
+}
+@media (max-width: 600px) {
+  #nearby {
+    gap: 5px;
+    max-width: 96vw;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+  #nearby button {
+    padding: 0 10px;
+    font-size: 12px;
+    height: 38px;
+  }
+  #lines button {
+    font-size: 12px;
+  }
+  #actions #start,
+  #actions #tour,
+  #actions #voyage {
+    font-size: 12px;
+    padding: 0 9px;
+  }
+  #altitude {
+    font-size: 11px;
+    letter-spacing: 0.015em;
+  }
+}
+@media (max-width: 365px) {
+  #actions #start,
+  #actions #tour,
+  #actions #voyage {
+    font-size: 11px;
+    padding: 0 6px;
+  }
+}
+#journey:not([hidden]) {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  top: calc(var(--top) + 98px);
+  width: min(220px, 62vw);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  filter: drop-shadow(0 1px 2px #122830);
+}
+#journey::before {
+  content: '';
+  position: absolute;
+  height: 2px;
+  left: 3px;
+  right: 3px;
+  background: linear-gradient(to right, var(--gold) var(--progress), #fffa var(--progress));
+}
+#journey i {
+  position: relative;
+  border-radius: 50%;
+  width: 7px;
+  height: 7px;
+  background: #294550;
+  border: 1px solid var(--ivory);
+}
+#journey i.called {
+  background: var(--gold);
+  border-color: var(--gold);
+}
+#journey i.next {
+  outline: 1px solid var(--gold);
+  outline-offset: 2px;
+}
+@media (max-width: 640px) {
+  #journey:not([hidden]) {
+    top: 171px;
+  }
+  #actions #voyage svg {
+    display: block;
+    width: 16px;
+    height: 16px;
+  }
+}
+@media (min-width: 790px) {
+  dialog:has(#map:not([hidden])) {
+    width: min(846px, 95vw);
+    padding: 25px 30px 29px;
+  }
+  #map:not([hidden]) {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 28px;
+  }
+  #map h2,
+  #map .eyebrow {
+    grid-column: span 2;
+  }
+  #map h2 {
+    margin: 5px 0 16px;
+  }
+  #atlas,
+  #itinerary {
+    min-width: 0;
+  }
+  #chart {
+    margin: 0 auto;
+    width: 100%;
+    height: auto;
+    max-height: none;
+  }
+  #mapTour {
+    margin-top: 0;
+  }
+  #stops button {
+    height: 36px;
+  }
+  #itinerary {
+    align-self: center;
+  }
+  #routeControls {
+    margin-bottom: 0;
+  }
+}
+@media (min-width: 790px) and (max-height: 565px) {
+  dialog:has(#map:not([hidden])) {
+    padding: 15px 26px 21px;
+    width: min(803px, 95vw);
+  }
+  #map h2 {
+    margin-bottom: 10px;
+  }
+  #map .options button,
+  #stops button {
+    height: 32px;
+  }
+}
+@media (max-width: 789px) and (max-height: 820px) {
+  #map .options button {
+    height: 34px;
+  }
+  #map #chart {
+    max-height: 27dvh;
+  }
+  #map h2 {
+    margin: 4px 0 12px;
+  }
+}
+@media (pointer: coarse) and (max-width: 790px) {
+  #nearby {
+    width: max-content;
+    max-width: 96vw;
+  }
+  #nearby button {
+    padding: 0 10px;
+  }
+}
+@media (pointer: coarse) and (min-height: 541px) {
+  .walking #status {
+    bottom: 202px;
+  }
+}
+@media (max-width: 365px) {
+  #actions #voyage svg {
+    display: none;
+  }
+}

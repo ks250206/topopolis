@@ -2,6 +2,7 @@
 export class Soundscape {
   private ctx?: AudioContext
   private master?: BiquadFilterNode
+  private nextMachinery = 0
   private nextRain = 0
   private buffer?: AudioBuffer
   private river?: BiquadFilterNode
@@ -73,9 +74,30 @@ export class Soundscape {
     src.start(t)
     src.stop(t + duration)
   }
-  update(near: number, night: boolean, cascade: number, speed: number, rain = 0, depth = 0) {
+  update(
+    near: number,
+    night: boolean,
+    cascade: number,
+    speed: number,
+    rain = 0,
+    depth = 0,
+    zone = 0,
+    trainSpeed = 0,
+  ) {
     if (!this.enabled) return
     const t = this.ctx!.currentTime
+    if (zone) {
+      this.master!.frequency.setTargetAtTime(zone === 3 ? 110 : zone === 2 ? 1150 : 2400, t, 0.15)
+      this.river!.frequency.setTargetAtTime(124, t, 0.1)
+      if (t > this.nextMachinery) {
+        const base = zone === 1 ? 67 + trainSpeed * 1.32 : zone === 2 ? 65 : 49
+        this.tone(base, base, 0.034, 0, 1.55)
+        this.tone(base * 1.51, base * 1.5, 0.014, 0, 1.55)
+        if (zone === 1) this.noise(220 + trainSpeed * 8, 0.07, 1.2)
+        this.nextMachinery = t + 0.53
+      }
+      return
+    }
     this.master!.frequency.setTargetAtTime(depth ? 420 : 18500, t, 0.085)
     if (t > this.nextRain && (rain > 0.04 || depth)) {
       if (depth) this.tone(173, 410, 0.036, 0, 0.15)

@@ -40,6 +40,21 @@ export function avatar(scene: T.Scene, material: T.Material) {
     wakes: T.Vector4[],
   ) => {
     const { boat } = p
+    if (p.train) {
+      rig.root.visible = skiff.visible = false
+      shadow.w = 0
+      const external = third && camera.zoom < 1.4
+      const back = external ? 18 : 0
+      const angle = p.yaw + (external ? 0.59 : 0)
+      const view = external ? clamp(p.pitch - 0.19, -1.34, -0.025) : p.pitch
+      camera.position.set(
+        p.x - (back * sin(angle) * cos(view) * radius) / (radius - p.y),
+        p.y + 1.64 - back * sin(view),
+        p.z + back * cos(angle) * cos(view),
+      )
+      camera.rotation.set(view, -angle, 0, 'YXZ')
+      return
+    }
     if (p.flight) {
       rig.root.visible = skiff.visible = false
       camera.position.set(p.x + p.flight.side * p.flight.mix, p.y + 1.64, p.z)
