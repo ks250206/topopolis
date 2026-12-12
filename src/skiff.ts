@@ -1,8 +1,17 @@
 import { blocks, onDock, timber, dark, copper, brass, lamp } from './harbor.ts'
 import { height } from './land.ts'
 import { Batch, type P, offset, cos, sin, hypot, abs } from './mesh.ts'
-import { bridge, trail } from './ring.ts'
-import { courseX, courseYaw, portZ, quay, northLimit, fairwayStart } from './valley.ts'
+import { bridge, trail, wrap, arc } from './ring.ts'
+import {
+  courseX,
+  courseYaw,
+  ports,
+  nearestPort,
+  portDistance,
+  quay,
+  northLimit,
+  fairwayStart,
+} from './valley.ts'
 
 export class Skiff {
   x = courseX(fairwayStart)
@@ -11,45 +20,55 @@ export class Skiff {
   speed = 0
   // 1 travels towards the northern port. -1 returns to Windward Pier.
   pilot = 0
-  get atNorth() {
-    return this.z < portZ + 56
+  destination = 1
+  get goal() {
+    return ports[this.destination]
   }
   get landing() {
-    if (abs(this.x - quay) < 4.9 && abs(this.z - portZ) < 27) return quay
+    if (this.z < -100 && abs(this.x - quay) < 4.9 && portDistance(this.z) < 27) return quay
     if (abs(this.x) < 4.9 && this.z > -26 && this.z < 25.8) return 0
     return null
   }
   get onCourse() {
-    return this.z >= portZ && this.z <= fairwayStart && abs(this.x - courseX(this.z)) < 0.08
+    return (
+      this.z >= ports[ports.length - 1].z &&
+      this.z <= fairwayStart &&
+      abs(this.x - courseX(this.z)) < 0.08
+    )
   }
-  reset(north = false) {
-    this.z = north ? portZ : fairwayStart
+  moor(at: number) {
+    this.z = ports[at].z
     this.x = courseX(this.z)
     this.speed = this.pilot = 0
-    this.yaw = courseYaw(this.z) + (north ? Math.PI : 0)
+    this.destination = at ? at - 1 : 1
+    this.yaw = courseYaw(this.z) + (at ? Math.PI : 0)
   }
   get homeward() {
-    return Math.cos(this.yaw) < 0
+    return cos(this.yaw) < 0
   }
-  start() {
-    if (!this.onCourse) return
-    this.pilot =
-      (this.atNorth && this.z < portZ + 2) || (this.homeward && this.z < fairwayStart - 2) ? -1 : 1
-    this.yaw = courseYaw(this.z) + (this.pilot === -1 ? Math.PI : 0)
+  get next() {
+    if (abs(this.z - this.goal.z) > 0.08) return this.destination
+    const n = nearestPort(this.z)
+    return n ? n - 1 : 1
+  }
+  start(to = this.next) {
+    if (!this.onCourse || !ports[to] || abs(this.z - ports[to].z) < 0.001) return
+    this.destination = to
+    this.pilot = this.z > this.goal.z ? 1 : -1
+    this.yaw = courseYaw(this.z) + (this.pilot < 0 ? Math.PI : 0)
   }
   // Test the entire keel against banks, mooring posts, bridge and anchored hulls.
   clear(x: number, z: number, heading: number) {
     for (const i of [-1.55, -0.8, 0, 0.8, 1.55]) {
       const u = x + i * sin(heading),
         v = z - i * cos(heading)
-      if (u < -65 || u > 110 || v > 46 || v < northLimit || onDock(u, v, 0.74) || height(u, v) > -0.22)
-        return false
+      if (v > 46 || v < northLimit || onDock(u, v, 0.74) || height(u, v) > -0.22) return false
       if (abs(v - trail) < 2.45) {
         if (bridge(u, trail) < 2.84 || abs(u - 9 - 8 * Math.round((u - 9) / 8)) < 1.03) return false
       }
       for (const o of blocks) {
-        if (abs(v - o.z) > o.r + 0.72 || abs(u - o.x) > o.r + 0.72) continue
-        if (hypot(o.x - u, o.z - v) < o.r + 0.72) return false
+        if (abs(v - o.z) > o.r + 0.72 || abs(arc(u - o.x)) > o.r + 0.72) continue
+        if (hypot(arc(o.x - u), o.z - v) < o.r + 0.72) return false
       }
     }
     return true
@@ -57,10 +76,10 @@ export class Skiff {
   advance(dt: number, gas: number, helm: number, fast: boolean) {
     if (gas || helm) this.pilot = 0
     if (this.pilot) {
-      const end = this.pilot > 0 ? portZ : fairwayStart
+      const end = this.goal.z
       const speed = Math.min(
-        fast ? 17 : 8.5,
-        this.z > -55 || this.z < portZ + 38 ? 5 : 99,
+        fast ? 21 : 8.5,
+        this.z > -55 || portDistance(this.z) < 38 ? 5 : 99,
         1 + abs(end - this.z) * 0.8,
       )
       this.speed += (speed - this.speed) * (1 - Math.exp(-dt * 2.1))
@@ -81,7 +100,7 @@ export class Skiff {
     const heading = this.yaw + dt * helm * 1.55
     if (this.clear(this.x, this.z, heading)) this.yaw = heading
     this.speed += ((fast ? 14 : 6) * gas - this.speed) * (1 - Math.exp(-dt * 2.15))
-    const x = this.x + dt * this.speed * sin(this.yaw)
+    const x = wrap(this.x + dt * this.speed * sin(this.yaw))
     const z = this.z - dt * this.speed * cos(this.yaw)
     if (this.clear(x, z, this.yaw)) {
       this.x = x

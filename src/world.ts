@@ -1,3 +1,5 @@
+import { market } from './life.ts'
+import { frontier } from './frontier.ts'
 import { ember, paddleWheel } from './ember.ts'
 import { valley, falls } from './wilds.ts'
 import { portZ, channel } from './valley.ts'
@@ -55,12 +57,14 @@ export function buildWorld(scene: T.Scene, material: T.ShaderMaterial) {
   const wheels = [wheel, wheel.clone()]
   wheels.forEach((o, i) => o.position.set(50, 1.96, portZ + (i ? 12 : -14)))
   scene.add(...wheels)
-  for (let z = -1470; z < -70; z += 200) {
+  for (let z = -1270; z < -70; z += 200) {
     valley(b, z)
     scene.add(...b.cells(material, 69))
   }
   falls(b)
   scene.add(...b.cells(material, 50))
+  market(b)
+  scene.add(...b.cells(material, 18))
   // Small silhouettes provide a familiar sense of scale below the cylinder.
   const flock = Array.from({ length: 19 }, (_, i) => {
     const bird = new T.Group()
@@ -96,7 +100,9 @@ export function buildWorld(scene: T.Scene, material: T.ShaderMaterial) {
     Object.assign(obj, { boundingSphere: dst })
     cells.push({ mesh: obj, src, dst })
   })
+  const stream = frontier(scene, material)
   return (time: number, eye: T.Vector3) => {
+    stream(eye)
     for (const { mesh, src, dst } of cells) {
       const { x, y, z } = src.center
       mesh.visible = Math.abs(z - eye.z) < 318 + src.radius

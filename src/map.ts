@@ -1,4 +1,4 @@
-import { channel, courseX, portZ, fairwayStart } from './valley.ts'
+import { channel, courseX, portZ, fairwayStart, ports, cuts, stopIndex } from './valley.ts'
 import { degrees, circumference, river, trail, wrap } from './ring.ts'
 import { stops, Walker } from './walk.ts'
 import { height, path } from './land.ts'
@@ -9,6 +9,10 @@ export function stopAt(canvas: HTMLCanvasElement, event: MouseEvent, mode: numbe
   if (mode !== 1) {
     const u = ((event.clientX - rect.left) * canvas.width) / rect.width
     const v = ((event.clientY - rect.top) * canvas.height) / rect.height
+    if (mode === 3) {
+      const n = ports.findIndex((p, i) => Math.hypot(u - portU(p.z), v - (i % 2 ? 212 : 30)) < 38)
+      return n < 0 ? -1 : stopIndex(n)
+    }
     if (mode === 2) {
       for (const i of [0, 10]) {
         const p = stops[i]
@@ -29,6 +33,7 @@ export function stopAt(canvas: HTMLCanvasElement, event: MouseEvent, mode: numbe
   return stops.slice(0, 4).findIndex((stop) => Math.hypot(stop.x - x, stop.z - z) < 6)
 }
 export function drawChart(canvas: HTMLCanvasElement, walker: Walker, mode: number) {
+  if (mode === 3) return atlas(canvas, walker)
   if (mode === 2) return drawRoute(canvas, walker)
   if (mode === 0) return drawRing(canvas, walker)
   const c = canvas.getContext('2d')!
@@ -281,6 +286,65 @@ function drawRoute(canvas: HTMLCanvasElement, p: Walker) {
   c.beginPath()
   const [u, v] = routePos(p.x > 600 ? p.x - 800 : p.x, p.z)
   c.arc(u, v + (p.z < -1140 || p.z > -57 ? 30 : 0), 9, 0, 2 * Math.PI)
+  c.fill()
+  c.stroke()
+  c.restore()
+}
+
+// Expand the first two legs on the diagram to keep neighbouring towns legible.
+function portU(z: number) {
+  const i = ports.findIndex((p) => p.z <= z)
+  if (i < 0) return 629
+  if (i === 0) return 51
+  const t = (ports[i - 1].z - z) / (ports[i - 1].z - ports[i].z)
+  return 51 + ((i - 1 + t) * 578) / 6
+}
+function atlas(canvas: HTMLCanvasElement, p: Walker) {
+  const c = canvas.getContext('2d')!
+  c.save()
+  c.fillStyle = '#112e39'
+  c.fillRect(0, 0, 680, 244)
+  const pos = (x: number) => 67 + ((x + 70 + 800) % 800) * 0.146
+  c.fillStyle = '#344f43'
+  c.fillRect(0, 56, 680, 137)
+  c.lineWidth = 4
+  c.strokeStyle = '#58a5bc'
+  for (const z of cuts) {
+    c.beginPath()
+    c.moveTo(portU(z), 67)
+    c.lineTo(portU(z), 185)
+    c.stroke()
+  }
+  for (let k = 0; k < 4; k++) {
+    c.lineWidth = k ? 6 : 9
+    c.strokeStyle = k ? '#5396a6' : '#efbd67'
+    c.beginPath()
+    for (let z = 0; z >= -24000; z -= 28) c.lineTo(portU(z), pos(river(k, z).center))
+    c.stroke()
+  }
+  c.textAlign = 'center'
+  c.textBaseline = 'middle'
+  c.font = '500 21px system-ui'
+  for (const [i, port] of ports.entries()) {
+    const x = portU(port.z),
+      y = i % 2 ? 214 : 29
+    c.fillStyle = '#ffdf9b'
+    c.fillText(port.name, x, y)
+    c.strokeStyle = '#ffdc94'
+    c.lineWidth = 1.8
+    c.beginPath()
+    c.moveTo(x, y + (i % 2 ? -17 : 17))
+    c.lineTo(x, 80)
+    c.stroke()
+    c.beginPath()
+    c.arc(x, 80, 6, 0, 2 * Math.PI)
+    c.fill()
+  }
+  c.fillStyle = 'white'
+  c.strokeStyle = '#193342'
+  c.lineWidth = 3
+  c.beginPath()
+  c.arc(portU(p.z), pos(p.x), 9, 0, Math.PI * 2)
   c.fill()
   c.stroke()
   c.restore()

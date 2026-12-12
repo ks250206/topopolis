@@ -1,6 +1,8 @@
 // Generate wind, lapping water, short calls and footsteps locally.
 export class Soundscape {
   private ctx?: AudioContext
+  private master?: BiquadFilterNode
+  private nextRain = 0
   private buffer?: AudioBuffer
   private river?: BiquadFilterNode
   private nextCall = 0
@@ -9,6 +11,9 @@ export class Soundscape {
   toggle() {
     if (!this.ctx) {
       const ctx = (this.ctx = new AudioContext())
+      this.master = ctx.createBiquadFilter()
+      this.master.type = 'lowpass'
+      this.master.connect(ctx.destination)
       const len = ctx.sampleRate * 5
       this.buffer = ctx.createBuffer(1, len, ctx.sampleRate)
       const noise = this.buffer.getChannelData(0)
@@ -29,7 +34,7 @@ export class Soundscape {
     src.loop = true
     filter.type = 'lowpass'
     filter.frequency.value = hz
-    src.connect(filter).connect(gain).connect(c.destination)
+    src.connect(filter).connect(gain).connect(this.master!)
     const t = c.currentTime
     gain.gain.value = level
     if (life) {
@@ -58,7 +63,7 @@ export class Soundscape {
     const ctx = this.ctx!,
       src = ctx.createOscillator(),
       g = ctx.createGain()
-    src.connect(g).connect(ctx.destination)
+    src.connect(g).connect(this.master!)
     const t = ctx.currentTime + delay
     src.frequency.setValueAtTime(hz, t)
     src.frequency.exponentialRampToValueAtTime(end, t + duration)
@@ -68,9 +73,15 @@ export class Soundscape {
     src.start(t)
     src.stop(t + duration)
   }
-  update(near: number, night: boolean, cascade: number, speed: number) {
+  update(near: number, night: boolean, cascade: number, speed: number, rain = 0, depth = 0) {
     if (!this.enabled) return
     const t = this.ctx!.currentTime
+    this.master!.frequency.setTargetAtTime(depth ? 420 : 18500, t, 0.085)
+    if (t > this.nextRain && (rain > 0.04 || depth)) {
+      if (depth) this.tone(173, 410, 0.036, 0, 0.15)
+      else this.noise(6500, rain * 0.083, 1.3)
+      this.nextRain = t + (depth ? 0.48 : 0.19)
+    }
     this.river!.frequency.setTargetAtTime(
       430 + cascade * 4400 + speed * 72 + near * (720 + 276 * Math.sin(t * 0.92)),
       t,
@@ -80,7 +91,7 @@ export class Soundscape {
       this.noise(1700, 0.042 * near + 0.004 + cascade * 0.19 + speed * 0.007, 1.6)
       this.nextWave = t + (1 + Math.random() * 1.3) / (1 + speed * 0.16 + cascade * 1.4)
     }
-    if (t > this.nextCall) {
+    if (t > this.nextCall && !depth) {
       const f = night ? 3450 : 1750 + Math.random() * 860
       for (let i = 0; i < (night ? 6 : 3); i++)
         this.tone(

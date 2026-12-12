@@ -1,4 +1,6 @@
-import { portZ } from './valley.ts'
+import { workPlan, routine, fishingRod, canopy, mailRun } from './life.ts'
+import { hullGeometry } from './skiff.ts'
+import { portZ, ports } from './valley.ts'
 import * as T from 'three'
 import { blocks, deckY, onDock } from './harbor.ts'
 import { height } from './land.ts'
@@ -209,6 +211,87 @@ export const neighbors: Neighbor[] = [
   },
 ]
 
+const portStories = [
+  [
+    'サギリ',
+    '霧笛番',
+    '霧を抜けてくる舟は、姿より先に櫂の音が聞こえるんだ。',
+    '滝を二つ過ぎたら、灯台と同じ側に舟を寄せるといいよ。',
+  ],
+  [
+    'ハク',
+    '石工',
+    '谷の石を磨くとね、霧みたいな白い筋が出るよ。',
+    '南に少し戻った谷に、滝の見える石切り場があるんだ。',
+  ],
+  [
+    'リオ',
+    '湖の観測員',
+    '南の水が広がるところ、見た？　岸が空の途中にあるの。',
+    '水の下から見上げると、光の輪にずっと遠くの森が映るよ。',
+  ],
+  [
+    'アオ',
+    '船大工',
+    '風が吹いたら、船底がとんとん鳴る。いい木を使った証拠さ。',
+    '青い屋根の観測所には、ずっと昔の湖の絵があるんだ。',
+  ],
+  [
+    'コノハ',
+    '樹医',
+    '太い幹の途中に灯りが見える？　あそこで樹液を集めるの。',
+    '根っこを踏まないようにね。細いところは、見かけよりずっと脆いから。',
+  ],
+  [
+    'セリ',
+    '木の実売り',
+    '今朝の収穫は、これでおしまい。',
+    '朝市には、向こう岸の果樹園からも舟が来るんだよ。',
+  ],
+  [
+    'サナ',
+    '水都の案内人',
+    '見上げてごらん。頭の上にも、ここと同じような通りがあるよ。',
+    '夜、川の上から眺めると灯りがぐるりとつながるの。',
+  ],
+  [
+    'ルリ',
+    '時計師',
+    'この塔の時計は、どこから見ても針の先が軸を向くんだ。',
+    '夜になると、あちこちの家に灯りがともって、星図みたいになる。',
+  ],
+  [
+    'シオ',
+    '遺構の調査員',
+    'この大きな輪が全部つながっていた頃を想像できる？',
+    '崩れたところに若い木が根を張っているよ。',
+  ],
+  [
+    'クウ',
+    '渡し守',
+    'ここから先は、舟を出してないんだ。',
+    '南へ戻るなら、港の地図で行き先を選んでね。',
+  ],
+]
+for (const [i, [name, job, one, two]] of portStories.entries()) {
+  const town = ports[2 + Math.floor(i / 2)]
+  neighbors.push({
+    name,
+    job,
+    outfit: (['keeper', 'reed', 'weaver', 'pilot', 'scholar'] as const)[i % 5],
+    x: i % 2 ? 47 : 49.04,
+    z: town.z - (i % 2 ? 17 : 3.35),
+    facing: i % 2 ? 0.48 : -0.25,
+    size: i % 2 ? 1.09 : 1.03,
+    lines: [one, two],
+    night: [
+      'こんな夜は水面に映る灯りが道しるべ。',
+      '明日も早起きだ。薄明かりのうちに桟橋に来るといいよ。',
+      '耳を澄ましてごらん。ほら、川の向こうで誰かが泳いでいるよ。',
+    ][i % 3],
+  })
+}
+
 export const swimmers = [
   [4.4, 1.3, 3.6],
   [7.5, 5.7, 7.2],
@@ -287,13 +370,28 @@ export function population(
     scene.add(rig.root)
     return rig
   }
+  const rod = fishingRod().mesh(material),
+    umbrella = canopy().mesh(material)
+  for (const o of [rod, umbrella]) {
+    o.layers.set(2)
+    o.frustumCulled = false
+  }
   const people = neighbors.map((person, i) => {
     const body = { x: person.x, z: person.z, r: 0.29 * person.size }
     blocks.push(body)
+    const rig = create(person.outfit, person.size)
+    const fishing = rod.clone(),
+      shelter = umbrella.clone()
+    rig.root.add(fishing, shelter)
     return {
       person,
+      rig,
+      fishing,
+      shelter,
+      plan: workPlan(i, person),
+      activity: '仕事中',
       body,
-      rig: create(person.outfit, person.size),
+
       clock: i * 0.79,
       face: person.facing,
       step: 0,
@@ -301,11 +399,25 @@ export function population(
       wave: i === 0 ? 0.92 : 0,
     }
   })
+  const mail = hullGeometry().mesh(material)
+  mail.layers.set(2)
+  mail.frustumCulled = false
+  scene.add(mail)
+  const courier = create('reed', 1)
   const divers = swimmers.map(() => create('diver', 0.96))
   let active = -1,
     nearest = -1,
     talkTime = 0
-  function update(time: number, dt: number, eye: T.Vector3, yaw: number, pitch: number) {
+  function update(
+    time: number,
+    dt: number,
+    eye: T.Vector3,
+    yaw: number,
+    pitch: number,
+    hour = 10.5,
+    rain = 0,
+    clockRunning = true,
+  ) {
     let best = Infinity
     nearest = -1
     let footprint = 0,
@@ -314,6 +426,21 @@ export function population(
     for (const v of wakes) v.set(-999, -999, 0, 0)
     for (const [i, p] of people.entries()) {
       const { person, body, rig } = p
+      const task = p.plan ? routine(p.plan, hour, person, rain > 0.36) : undefined
+      if (task && active !== i) {
+        if (task.hidden) {
+          rig.root.visible = false
+          body.z = Infinity
+          continue
+        }
+        body.x = task.x
+        body.z = task.z
+        p.activity = task.activity
+        p.pace = clockRunning ? task.speed * 0.77 : 0
+        if (clockRunning) p.step += task.speed * dt * 7
+      }
+      p.fishing.visible = p.activity === '釣り' && active !== i
+      p.shelter.visible = p.activity === '雨宿り'
       const dx = arc(eye.x - body.x),
         dz = eye.z - body.z
       const range = hypot(dx, dz)
@@ -321,8 +448,8 @@ export function population(
       const { route } = person
       const attention = 1 - ease((range - 3.55) / 2.5)
       const smooth = 1 - Math.exp(-dt * 6)
-      let facing = person.facing
-      if (route) {
+      let facing = task?.facing ?? person.facing
+      if (route && !task) {
         const distance = route.axis === 'z' ? dz : dx
         const closing = clamp(Math.abs(distance) / Math.max(range, 0.001), 0, 1)
         const pause = active === i || range < 1.55 || (range < 2.7 && closing > 0.6)
@@ -337,28 +464,38 @@ export function population(
         facing += (leg + ease((progress - period + 1.35) / 1.35)) * PI
         p.step += (dt * route.pace * p.pace * tau) / 0.84
       }
-      const ground = Math.max(
-        onDock(body.x, body.z) ? deckY : bridge(body.x, body.z),
-        height(body.x, body.z),
-      )
+      const swimming = i === 5 && body.x > 2.4
+      const ground = swimming
+        ? -0.64 + 0.044 * sin(time * 3)
+        : Math.max(onDock(body.x, body.z) ? deckY : bridge(body.x, body.z), height(body.x, body.z))
       rig.root.position.set(body.x, ground, body.z)
       if (!rig.root.visible) continue
+      if (swimming && wake < 3) wakes[wake++].set(body.x, body.z, facing, 1)
       const gaze = Math.atan2(dx, dz)
       p.face += angle(facing + attention * angle(gaze - facing) * 0.76 - p.face) * smooth
       rig.root.rotation.y = p.face
       const t = time + i * 2.5
       const chat = active === i ? 1 : 0
-      const greeting = attention * (chat ? 0.26 : 1 - ease((((t + 0.1) % 7.6) - 1.62) / 0.48))
+      const greeting =
+        (p.fishing.visible || p.shelter.visible ? 0 : attention) *
+        (chat ? 0.26 : 1 - ease((((t + 0.1) % 7.6) - 1.62) / 0.48))
       p.wave += (greeting - p.wave) * (1 - Math.exp(-dt * 9))
       pose(
         rig,
         t,
         p.step,
-        route ? p.pace : 0,
+        active === i ? 0 : p.pace,
         p.wave,
-        0,
+        swimming ? 1 : 0,
         chat * clamp(1 - (time - talkTime - 1.7) * 2, 0, 1),
       )
+      if (p.fishing.visible || p.shelter.visible) {
+        rig.limbs[1].arm.rotation.x = -0.61
+        rig.limbs[1].fore.rotation.x = -0.64
+        p.fishing.rotation.x = 0.014 * sin(time * 3)
+      }
+      if (p.activity === '朝市' || p.activity === '買い物')
+        rig.limbs[1].fore.rotation.x = -1.09 + 0.48 * sin(time * 2.1)
       const rise = eye.y - ground - 1.32 * person.size
       const targetPitch = Math.atan2(rise, range)
       rig.head.rotation.x =
@@ -366,6 +503,7 @@ export function population(
         0.05 +
         0.043 * sin(t * 2.1) +
         chat * 0.05 * sin(t * 7)
+      if (swimming) rig.head.rotation.x = -1
       rig.head.rotation.y = attention * clamp(angle(gaze - p.face), -0.73, 0.73) + 0.084 * sin(t * 1.84)
       if (range < 14 && footprint < shadows.length - 1)
         shadows[footprint++].set(body.x, ground, body.z, person.size)
@@ -377,6 +515,25 @@ export function population(
         best = score
         nearest = i
       }
+    }
+    const route = mailRun(hour)
+    courier.root.visible = mail.visible = Math.abs(eye.z - route.z) < 163
+    if (mail.visible) {
+      const y = 0.037 * sin(time * 1.84)
+      mail.position.set(route.x, y, route.z)
+      mail.rotation.y = PI - route.yaw
+      courier.root.position.set(route.x, y + 0.49, route.z)
+      courier.root.rotation.y = mail.rotation.y
+      pose(courier, time, 0, 0, 0, 0, 0)
+      courier.torso.position.y = 0.22
+      for (const limb of courier.limbs) {
+        limb.thigh.position.y = 0.26
+        limb.thigh.rotation.x = -1.42
+        limb.calf.rotation.x = 1.42
+        limb.arm.rotation.x = -0.36 + 0.26 * sin(time * 3)
+        limb.fore.rotation.x = -1.19
+      }
+      if (wake < 3) wakes[wake++].set(route.x, route.z, mail.rotation.y, route.sailing ? 1 : 0.24)
     }
     for (const [i, [x, z, length]] of swimmers.entries()) {
       const rig = divers[i]
@@ -396,6 +553,7 @@ export function population(
   }
   return {
     update,
+    activity: (i: number) => people[i].activity,
     get target() {
       return nearest
     },

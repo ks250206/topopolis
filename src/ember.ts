@@ -21,7 +21,7 @@ import { cottage } from './village.ts'
 import { spire } from './circuit.ts'
 
 const brick = 0xb83a1c
-function lanterns(b: Batch, a: P, d: P) {
+function lanterns(b: Batch, a: P, d: P, shade = brick) {
   const point = (u: number): P => [
     a[0] + (d[0] - a[0]) * u,
     a[1] + (d[1] - a[1]) * u - 5 * u * (1 - u),
@@ -39,14 +39,13 @@ function lanterns(b: Batch, a: P, d: P) {
         point((i - 0.3) / 16),
         point((i + 0.3) / 16),
         offset(p, 0, -0.43, 0),
-        i % 4 === 1 ? 0xffc759 : brick,
+        i % 4 === 1 ? 0xffc759 : shade,
         Flag,
       )
   }
 }
-export function ember(b: Batch) {
-  const z = portZ,
-    x = quay
+export function portPier(b: Batch, z: number, shade = brick, lights = true) {
+  const x = quay
   for (let i = -90; i < 90; i++)
     b.box(
       [x, deckY - 0.09, z + i * 0.3 + 0.15],
@@ -79,16 +78,21 @@ export function ember(b: Batch) {
       if (i % 2 === 0) lamp(b, offset(p, 0, 3.19, 0), 1.13)
     }
   }
+  if (!lights) return
   for (const k of [-24, -5, 6, 24]) {
     for (const s of [0, 1]) {
       const p: P = [x + 1.57 + s * 11, 0, z + k]
       block(p[0], p[2], 0.13)
       b.post(p, 6.46, 0.137, 0.077, timber, 8, Bark)
-      pennant(b, offset(p, 0, 6.36, 0), 2.3, 0.47, brick)
+      pennant(b, offset(p, 0, 6.36, 0), 2.3, 0.47, shade)
     }
-    lanterns(b, [x + 1.57, 6, z + k], [x + 12.57, 6, z + k])
+    lanterns(b, [x + 1.57, 6, z + k], [x + 12.57, 6, z + k], shade)
   }
-  lanterns(b, [x + 1.57, 5.9, z - 5], [x + 1.57, 5.9, z + 6])
+  lanterns(b, [x + 1.57, 5.9, z - 5], [x + 1.57, 5.9, z + 6], shade)
+}
+export function ember(b: Batch) {
+  const z = portZ
+  portPier(b, z)
   spire(b, 54, z - 33, 28, brick)
   for (const [i, [u, v, size, n]] of [
     [54, -14, 3.08, 2],

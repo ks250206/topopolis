@@ -1,9 +1,11 @@
+import { inTunnel } from './cavern.ts'
 import * as T from 'three'
 import { pose } from './people.ts'
 import { makeFolk } from './riverfolk.ts'
 import { hullGeometry, oarGeometry } from './skiff.ts'
 import { arc, radius, bridge } from './ring.ts'
 import { clamp, floor, type Walker } from './walk.ts'
+import { riverBed } from './land.ts'
 import { blocks } from './harbor.ts'
 import { sin, cos, hypot, PI, tau } from './mesh.ts'
 
@@ -38,6 +40,12 @@ export function avatar(scene: T.Scene, material: T.Material) {
     wakes: T.Vector4[],
   ) => {
     const { boat } = p
+    if (p.flight) {
+      rig.root.visible = skiff.visible = false
+      camera.position.set(p.x + p.flight.side * p.flight.mix, p.y + 1.64, p.z)
+      camera.rotation.set(p.pitch, -p.yaw, 0, 'YXZ')
+      return
+    }
     const dx = arc(p.x - lastX),
       dz = p.z - lastZ,
       ds = hypot(dx, dz)
@@ -72,7 +80,7 @@ export function avatar(scene: T.Scene, material: T.Material) {
       (boat.speed < 0 ? 0 : PI) - boat.yaw,
       0.22 + Math.abs(boat.speed) * 0.15,
     )
-    wakes[4].set(p.x, p.z, facing, swim ? 1 : 0)
+    wakes[4].set(p.x, p.z, facing, swim && !p.depth ? 1 : 0)
     shadow.set(p.x, p.y, p.z, p.aboard || swim || p.jump > 0.38 ? 0 : 1)
     // At high elevations a metre spans a larger angle on the compressed inner arc.
     const scale = radius / (radius - Math.max(0, p.y))
@@ -82,7 +90,8 @@ export function avatar(scene: T.Scene, material: T.Material) {
       p.aboard ? 0.47 + skiff.position.y : swim ? -0.66 + 0.043 * sin(3 * t) : p.y + p.jump,
       p.z,
     )
-    actor.rotation.y = p.aboard ? PI - boat.yaw : facing
+    if (p.depth) actor.position.y = -p.depth - 0.65
+    actor.rotation.y = p.depth ? PI - p.yaw : p.aboard ? PI - boat.yaw : facing
     pose(rig, t, phase, stride, 0, swim ? 1 : 0, 0)
     if (p.aboard) {
       rig.torso.position.y = 0.22
@@ -99,6 +108,35 @@ export function avatar(scene: T.Scene, material: T.Material) {
       }
     } else for (const limb of rig.limbs) limb.thigh.position.y = 0.535
     rig.head.rotation.x = swim ? -0.97 : -p.pitch * 0.35
+    if (p.depth) {
+      rig.torso.rotation.x -= p.pitch * 0.58
+      rig.head.rotation.x -= p.pitch * 0.39
+      actor.visible = third && camera.zoom < 1.4
+      const a = p.pitch - 0.08
+      let d = 0
+      if (actor.visible)
+        for (let i = 0.15; i < 3.85; i += 0.15) {
+          const x = p.x - i * sin(p.yaw) * cos(a),
+            z = p.z + i * cos(p.yaw) * cos(a)
+          if (
+            !inTunnel(x, z, p.depth + i * sin(a)) &&
+            (riverBed(x, z) + 0.36 > -p.depth - i * sin(a) || -p.depth - i * sin(a) > -0.23)
+          )
+            break
+          d = i
+        }
+      if (d < 1.18) {
+        d = 0
+        actor.visible = false
+      }
+      camera.position.set(
+        p.x - d * sin(p.yaw) * cos(a),
+        -p.depth - d * sin(a),
+        p.z + d * cos(p.yaw) * cos(a),
+      )
+      camera.rotation.set(d ? a : p.pitch, -p.yaw, 0, 'YXZ')
+      return
+    }
     const show = third && camera.zoom < 1.4 && p.pitch < 1.04
     actor.visible = show
     const pivot = p.y + (swim ? 1.42 : p.aboard ? 1.61 : 1.36) + p.jump

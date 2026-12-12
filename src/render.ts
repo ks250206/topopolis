@@ -1,3 +1,6 @@
+import { underWater } from './reef.ts'
+import type { Climate } from './climate.ts'
+import { rainField } from './rain.ts'
 import { portZ, quay } from './valley.ts'
 import { axialSun } from './sun.ts'
 import * as T from 'three'
@@ -9,19 +12,33 @@ import { radius, seam, circumference, wrap } from './ring.ts'
 // the wall moves through a complete circle as the walker travels one turn.
 const curve = `
 const float R=${radius};
+uniform float lateral;
 vec3 bend(vec3 p){
- float a=(p.x-cameraPosition.x)/R;
- return vec3(cameraPosition.x+(R-p.y)*sin(a), R-(R-p.y)*cos(a),p.z);
+ float a=(p.x-cameraPosition.x+lateral)/R;
+ return vec3(cameraPosition.x-lateral+(R-p.y)*sin(a), R-(R-p.y)*cos(a),p.z);
 }
 varying vec3 curved;
 `
 
-const air = `
-uniform samplerCube atmosphere;
+const skySample = `
+uniform samplerCube atmosphere,eveningSky,nightSky;
+uniform float front;
+vec3 skyAt(vec3 ray){
+ vec3 sky=textureCube(atmosphere,ray).rgb;
+ if(dusk>.001||night>.001)sky=sky*(1.-night-dusk)+textureCube(eveningSky,ray).rgb*dusk+textureCube(nightSky,ray).rgb*night;
+ float billow=fb(ray.xz*.6+ray.y*.42+vec2(time*.003,time*.001));
+ vec3 storm=mix(haze*.62,vec3(.18,.27,.35)*(1.-night*.84),billow);
+ sky=mix(sky,storm,(rain*.72+mistiness*.21)*smoothstep(.1,.86,billow+.18));
+ return sky;
+}
+`
+const air =
+  skySample +
+  `
 uniform float telescope;
 varying vec3 curved;
 vec3 mist(vec3 color,vec3 ray,float dist){
- vec3 sky=textureCube(atmosphere,ray).rgb;
+ vec3 sky=skyAt(ray);
  float axial=abs(ray.z);
  float overhead=smoothstep(.62,.96,ray.y);
  float hazeAmount=(1.-exp(-dist*.0038-pow(dist*.0021,2.)))*(1.-.54*overhead);
@@ -32,9 +49,14 @@ vec3 mist(vec3 color,vec3 ray,float dist){
  beam*=1.-telescope*.94;
  hazeAmount*=1.-telescope*overhead*.6;
  float f=max(opaque,max(beam,glare));
+ float fog=1.-exp(-dist*(.027*mistiness+.005*rain));
+ float band=sin(atan(curved.x-cameraPosition.x,127.324-curved.y)+curved.z*.005-front*.018)+.65*cos(curved.z*.009+front*.041+2.);
+ float curtain=smoothstep(.5,1.52,band)*smoothstep(85.,205.,dist)*smoothstep(.35,.78,fb(ray.xy*vec2(2.8,.26)+time*.001));
+ fog=max(fog,curtain*.68*step(0.,front));
  vec3 skyTint=mix(fogColor(ray)*vec3(.57,.8,.94),sky,smoothstep(35.,175.,dist));
  vec3 result=mix(color,skyTint,hazeAmount);
- return mix(result,sky,f);
+ vec3 hazeLight=haze*(1.-rain*.32);
+ return mix(mix(result,sky,f),hazeLight,fog*.93);
 }
 `
 const vertexShader =
@@ -49,6 +71,9 @@ flat varying float mat;
 void main(){
  vec3 p=position;
  mat=info.x;local=position;
+ if(mat==16.){p.x+=sin(time*1.38+p.x*.7+p.z)*.31*info.y/255.;}
+ if(mat==18.){p.x+=.049*sin(p.z*5.-time*10.);}
+ if(mat==19.){p.y-=mod(info.y*.035-time*.56,9.);p.x+=sin(p.y*2.+time)*.11;}
  if(mat==5.){
   float weight=info.y/255.;
   p.z+=(sin(p.x*4.-time*3.)*.16+sin(p.x*8.-time*5.+p.y)*.05)*weight;
@@ -134,12 +159,18 @@ void main(){
   float falloff=exp(-.35*dot(gap,gap))*(.12+.88*smoothstep(.24,1.34,length(gap)));
   c+=vec3(1.,.56,.15)*falloff*(.07+.42*dusk+.81*night);
  }
+ c*=1.-rain*.33;
  if(mat==4.)c=base*vec3(1.21,1.05+.104*night,.86);
  c*=mix(.63,1.,smoothstep(-.12,.55,world.y));
+ if(mat==4.&&world.y>1.&&dist>26.){
+   float window=fract(sin(dot(floor(world.xz*.31),vec2(4.1,7.7)))*319.14);
+   c*=.67+.33*smoothstep(window*.87,window*.87+.13,dusk+night);
+   c+=vec3(.26,.12,.035)*night;
+ }
  if(mat==15.){
    float streak=fb(world.zy*vec2(2.6,.31)+vec2(0.,time*2.77));
    c=mix(base*.77,vec3(.96,1.,1.),smoothstep(.28,.74,streak))*(.77+.34*lit)*(1.-night*.61);
- }else if(mat>=10.){
+ }else if(mat>=10.&&mat<15.){
   // Warm bounce off the pier, and a rim on the guard hairs facing away from the eye.
   float rim=pow(1.-sat(dot(n,-ray)),2.);
   float facing=max(dot(n,-ray),0.);
@@ -170,6 +201,26 @@ void main(){
    warmth+=.6*exp(-.14*dot(p.xy-vec2(1.57,.8),p.xy-vec2(1.57,.8)))*(1.-smoothstep(4.,8.,abs(p.z)));
    vec3 lightPool=vec3(1.,.49,.13)*warmth*(night*.58+dusk*.32);
    c+=lightPool*(mat>=10.?base*.57:vec3(1.));
+ }
+ if(cameraPosition.y<0.&&!reflecting){
+  if(mat==8.&&world.x>32.&&world.x<206.&&world.y<-.3){
+   float hall=exp(-pow(abs(world.x-115.)/11.,2.));
+   vec2 hole=vec2(world.z+11.,world.y+5.1)/vec2(3.86+.39*cos(world.x*.36)+4.62*hall,2.68+.18*sin(world.x*.51)+1.05*hall);
+   if(length(hole)<1.07)discard;
+  }
+  float depth=max(0.,-world.y);
+  vec2 w=world.xz*.23+world.y*.079;
+  float net=fb(w+time*.063)+fb(w.yx*.83-time*.051)-1.;
+  float caustic=exp(-31.*abs(net))*(1.-night)*sat(n.y*.75+.3);
+  c=base*mix(vec3(.41,.82,.78),vec3(.17,.25,.34),night)*(.75+.29*n.y)+c*.15;
+  c+=vec3(.28,.74,.62)*caustic*.62;
+  if(mat==17.||mat==19.||mat==4.)c=base*(1.15+.61*night);
+  if(mat==18.)c=base*(1.1-.24*night);
+  vec3 deep=mix(vec3(.013,.36,.44),vec3(.007,.037,.118),night);
+  float shafts=pow(sat(fb(ray.xz*1.8+time*.017)*1.63-.34),4.);
+  deep+=vec3(.11,.26,.215)*shafts*sat(ray.y+.31)*(1.-night);
+  c=mix(c,deep,1.-exp(-dist*(.072+night*.063)));
+  gl_FragColor=vec4(c,1.);return;
  }
  c=mist(c,ray,dist);
  c+=vec3(1.,.69,.33)*pow(max(0.,dot(ray,sun)),14.)*(.03+.37*dusk)*(1.-night)*smoothstep(0.,50.,dist);
@@ -202,6 +253,18 @@ void main(){
  float wave=(b-.5)*.48+(a-.5)*.85+(c-.5)*.72+(small-.5)*.17;
  vec3 norm=normalize(vec3(.095*(c-.5)+.033*(b-.5),1.,wave*.18));
  vec2 uv=clip.xy/clip.w*.5+.5;
+ if(cameraPosition.y<0.){
+  // The refracted window is bounded by the critical angle for fresh water.
+  float facing=dot(-view,norm);
+  vec2 lens=(uv-.5)*1.28+.5+vec2(a-.5,wave)*.13;
+  vec3 beyond=texture2D(lake,clamp(lens,.002,.998)).rgb;
+  vec3 inner=mix(vec3(.01,.38,.43),vec3(.19,.64,.61),a+c*.29)*(1.-.83*night);
+  float snell=smoothstep(.626,.699,facing);
+  vec3 result=mix(inner,beyond*.87+vec3(.02,.097,.106),snell);
+  result+=vec3(.62,.83,.88)*pow(sat(wave+.36),5.)*(1.-night);
+  gl_FragColor=vec4(mix(result,vec3(.01,.29,.38)*(1.-night*.87),1.-exp(-.061*dist)),1.);
+  return;
+ }
  uv.y=1.-uv.y;
  uv+=vec2((a-.5)*.043,wave*.091)*min(1.,28./dist);
  vec3 reflected=texture2D(lake,clamp(uv,.001,.999)).rgb;
@@ -250,7 +313,13 @@ void main(){
   }
   color=mix(color,vec3(.87,1.,.95)*(1.-night*.5),sat(wash)*.8);
  }
- color=mist(color,-view,dist);
+ if(rain>0.&&dist<42.){
+  vec2 cell=world.xz*2.;
+  float phase=fract(time*2.7+noise2(floor(cell))*.86);
+  float ripple=abs(length(fract(cell)-.5)-phase*.49);
+  color=mix(color,haze,rain*(1.-phase)*.65*(1.-smoothstep(.014,.058,ripple)));
+ }
+ color=mist(color*(1.-.27*rain),-view,dist);
  gl_FragColor=vec4(color,1.);
 }`
 
@@ -273,6 +342,12 @@ export function display(canvas: HTMLCanvasElement) {
   const uniforms = {
     footprints: { value: footprints },
     wakes: { value: wakes },
+    lateral: { value: 0 },
+    front: { value: 0 },
+    rain: { value: 0 },
+    mistiness: { value: 0 },
+    eveningSky: { value: null as T.CubeTexture | null },
+    nightSky: { value: null as T.CubeTexture | null },
     telescope: { value: 0 },
     atmosphere: { value: null as T.CubeTexture | null },
     sun: { value: sun },
@@ -299,6 +374,7 @@ export function display(canvas: HTMLCanvasElement) {
  varying vec3 world;
  varying vec4 clip;
  void main(){world=position;world.z+=cameraPosition.z;curved=bend(world);clip=projectionMatrix*viewMatrix*vec4(curved,1.);gl_Position=clip;}`,
+      side: T.DoubleSide,
       fragmentShader: waterShader,
     }),
   )
@@ -307,22 +383,57 @@ export function display(canvas: HTMLCanvasElement) {
   const sky = createSky(renderer, uniforms)
   const sunPosition = axialSun(scene, uniforms)
   const depthMat = new T.MeshBasicMaterial({ side: T.DoubleSide })
-  function lighting(mode: number) {
-    reflectedAt = -1
-    const dusk = mode === 1 ? 1 : 0,
-      night = mode === 2 ? 1 : 0
+  const depths = underWater(scene, material)
+  const drops = rainField(scene, uniforms)
+  function exposure(dusk: number, night: number) {
     uniforms.dusk.value = dusk
     uniforms.night.value = night
-    sun.set(0.62, dusk ? 0.19 : 0.445, -0.83).normalize()
+    sun.set(0.62, 0.445 - 0.255 * dusk, -0.83).normalize()
     haze.set(
-      ...((dusk ? [1, 0.703, 0.502] : night ? [0.119, 0.211, 0.34] : [0.798, 0.904, 0.947]) as [
-        number,
-        number,
-        number,
-      ]),
+      0.798 + 0.202 * dusk - 0.679 * night,
+      0.904 - 0.201 * dusk - 0.693 * night,
+      0.947 - 0.445 * dusk - 0.607 * night,
     )
-    scene.background = uniforms.atmosphere.value = sky()
-    shadowAt = NaN
+  }
+  // Bake the end points once. Sky, haze, terrain and reflections then blend
+  // continuously with the same weights, without a cube render per tick.
+  exposure(1, 0)
+  uniforms.eveningSky.value = sky(512)
+  exposure(0, 1)
+  uniforms.nightSky.value = sky(512)
+  exposure(0, 0)
+  uniforms.atmosphere.value = sky(1024)
+  const dome = new T.Mesh(
+    new T.BoxGeometry(2, 2, 2),
+    new T.ShaderMaterial({
+      uniforms,
+      depthWrite: false,
+      side: T.BackSide,
+      vertexShader: `varying vec3 ray;
+    void main(){ray=position;vec4 p=projectionMatrix*mat4(mat3(viewMatrix))*vec4(position,1.);gl_Position=p.xyww;}`,
+      fragmentShader:
+        common +
+        skySample +
+        `
+     varying vec3 ray;
+     void main(){gl_FragColor=vec4(mix(skyAt(normalize(ray)),haze*(1.-rain*.32),max(mistiness*.91,rain*.87)),1.);}`,
+    }),
+  )
+  dome.frustumCulled = false
+  dome.layers.set(2)
+  dome.renderOrder = 100
+  scene.add(dome)
+  let shadowDusk = 0
+  function lighting(c: Climate) {
+    exposure(c.dusk, c.night)
+    uniforms.rain.value = c.rain
+    uniforms.mistiness.value = c.mist
+    uniforms.front.value = c.weather === 0 ? c.elapsed : -1
+    drops.visible = c.rain > 0.01 && camera.position.y < 62 && camera.position.y > 0
+    if (Math.abs(c.dusk - shadowDusk) > 0.045) {
+      shadowDusk = c.dusk
+      shadowAt = NaN
+    }
   }
   let shadowAt = NaN,
     shadowZ = 0
@@ -376,7 +487,9 @@ export function display(canvas: HTMLCanvasElement) {
     if (!fence) return false
     return gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED
   }
-  function render(time: number) {
+  function render(time: number, lateral = 0) {
+    uniforms.lateral.value = lateral
+    depths(time, camera.position)
     if (
       !Number.isFinite(shadowAt) ||
       Math.abs(wrap(camera.position.x) - shadowAt) > 33 ||
@@ -385,15 +498,15 @@ export function display(canvas: HTMLCanvasElement) {
       updateShadow()
     uniforms.telescope.value = Math.min(1, (camera.zoom - 1) / 2.5)
     uniforms.time.value = time
-    sunPosition(time, camera.position.x)
+    sunPosition(time, camera.position.x - lateral)
     camera.getWorldDirection(dir)
-    dir.y *= -1
+    if (camera.position.y >= 0) dir.y *= -1
     // Still water needs a new reflection immediately after movement, less often at rest.
     if (time - reflectedAt > 0.095 || !prevView.equals(camera.matrixWorld)) {
       prevView.copy(camera.matrixWorld)
       reflectedAt = time
       mirror.position.copy(camera.position)
-      mirror.position.y *= -1
+      if (camera.position.y >= 0) mirror.position.y *= -1
       mirror.lookAt(dir.add(mirror.position))
       mirror.projectionMatrix.copy(camera.projectionMatrix)
       mirror.projectionMatrixInverse.copy(camera.projectionMatrixInverse)

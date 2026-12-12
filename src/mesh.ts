@@ -168,3 +168,14 @@ export class Batch {
     return new T.Mesh(g, material)
   }
 }
+
+// Local seeds make streamed pieces independent of travel and loading order.
+export function seeded<T>(value: number, build: () => T) {
+  const old = seed
+  seed = (Math.imul(value, 2654435761) + 72345) >>> 0
+  try {
+    return build()
+  } finally {
+    seed = old
+  }
+}

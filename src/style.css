@@ -880,3 +880,98 @@ body:has(#speech:not([hidden])) #location {
     height: 34px;
   }
 }
+#almanac {
+  padding: 5px 11px;
+  margin-left: 5px;
+  font: 500 12px system-ui;
+  font-variant-numeric: tabular-nums;
+  border-left: 1px solid #fff8;
+  letter-spacing: 0.04em;
+  background: linear-gradient(90deg, #0a202d80, transparent);
+}
+#experiences {
+  margin-top: 8px;
+}
+#experiences button {
+  font-size: 13px;
+}
+@media (max-width: 780px) {
+  #almanac {
+    font-size: 10px;
+  }
+  #orbit {
+    top: 52px;
+  }
+  #orbit svg {
+    width: 19px;
+  }
+  #angle {
+    font-size: 12px;
+  }
+  #experiences button {
+    font-size: 12px;
+  }
+}
+@media (max-width: 640px) {
+  #orbit {
+    top: 98px;
+  }
+  #altitude {
+    top: 134px;
+  }
+  #mapMode button {
+    font-size: 12px;
+  }
+}
+#trips[hidden] {
+  display: none;
+}
+#routeControls {
+  margin: 15px 0 12px;
+}
+#routeControls small {
+  display: block;
+  line-height: 1.7;
+  font-size: 11px;
+  color: #bad0d1;
+  margin-top: 8px;
+}
+#from {
+  font-size: 12px;
+  color: var(--gold);
+  letter-spacing: 0.08em;
+  margin: 0 0 6px;
+}
+#destination {
+  font: inherit;
+  font-size: 14px;
+  flex: 2;
+  color: #f7ebd4;
+  background: #153641;
+  border: 1px solid #fff4;
+  border-radius: 9px;
+  padding: 0 10px;
+}
+#depart {
+  color: #102631;
+  font-weight: 600;
+  background: var(--gold);
+}
+#mapMode button {
+  font-size: 13px;
+}
+@media (max-width: 490px) {
+  #mapMode button {
+    font-size: 11px;
+    letter-spacing: 0;
+  }
+  #stops button {
+    font-size: 12px;
+    height: 35px;
+  }
+}
+@media (max-width: 1050px) {
+  body:not(.walking) #status {
+    bottom: 154px;
+  }
+}

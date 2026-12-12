@@ -1,4 +1,4 @@
-import { gorge, portZ, smooth } from './valley.ts'
+import { canal, gorge, junction, portDistance, portZ, smooth } from './valley.ts'
 import { mountain, mountainTint } from './peak.ts'
 import {
   Batch,
@@ -8,7 +8,6 @@ import {
   cos,
   tau,
   min,
-  max,
   hypot,
   offset,
   radial,
@@ -43,6 +42,15 @@ function villageHeight(x: number, z: number) {
 }
 // The terrain, the player's ground contact, and the map use the same river banks.
 export function bank(x: number, z: number) {
+  if (z < junction) {
+    let d = canal(z)
+    for (let i = 0; i < 4; i++) {
+      const r = river(i, z)
+      const delta = Math.abs(x - r.center)
+      d = Math.min(d, Math.min(delta, circumference - delta) - r.width)
+    }
+    return d
+  }
   const k = x < 120 ? 0 : x < 330 ? 1 : x < 533 ? 2 : 3
   const { center, width } = river(k, z)
   let d = Math.abs(x - center) - width
@@ -83,9 +91,10 @@ export function height(x: number, z: number) {
   const a = (x * Math.PI) / 400
   const crag = gorge(z) * smooth((105 - Math.abs(u - 25)) / 30)
   const hills = sin(a * 9 + z * 0.028) + 0.53 * sin(a * 21 - z * 0.057) + 0.31 * cos(a * 29 + z * 0.133)
+  const terrace = z < junction && x > 45 && x < 107 ? smooth((portDistance(z) - 39) / 36) : 1
   const rise = (9 + 5 * hills + 9 * crag) * smooth((d - 5) / 34)
   const cliff = crag * (17 + 6 * hills + 2 * cos(z * 0.49 + a * 48)) * smooth((d - 1) / 9)
-  const inland = 1.31 + rise + cliff + 0.16 * sin(56 * a + z * 0.38)
+  const inland = 1.31 + rise * terrace + cliff + 0.16 * sin(56 * a + z * 0.38)
   const y = Math.min(inland, 0.16 + d * (0.49 + crag * smooth(d / 4) * 2.5))
   if (z <= -85) return y
   const f = smooth((-z - 58) / 27)
@@ -100,18 +109,24 @@ export function path(x: number, z: number) {
   if (x < lane(z) + 0.3) d = min(d, abs(z + 27 + 2 * sin(x * 0.22)), abs(z - 19 - 3 * sin(x * 0.16)))
   return d
 }
+export function riverBed(x: number, z: number) {
+  const h = height(x, z)
+  if (h >= 0) return h
+  const deep = 7.8 + 1.64 * sin(x * 0.19 + z * 0.15) + 1.3 * cos(z * 0.18 - x * 0.11)
+  return Math.max(-deep, Math.min(h, bank(wrap(x), z) * 0.72))
+}
 export function ground(b: Batch) {
   // Use a finer grid at the walking surface and a coarser one along the axis.
   let last: number[] = []
   for (
-    let z = portZ - 380;
+    let z = junction;
     z <= 320;
     z += z < portZ - 100 || z >= 65 ? 5 : z < -70 && Math.abs(z - portZ) > 50 ? 2 : 1
   ) {
     const row: number[] = []
     for (let x = seam; x <= seam + circumference; x += x < 20 || (x >= 268 && x < 392) ? 1 : 2) {
       const i = row.length,
-        y = max(-2, height(x, z))
+        y = riverBed(x, z)
       const grass = tint(
         x > 515 ? 0x70ae61 : x > 310 ? 0xaaaf67 : x > 110 ? 0xbcb64a : 0x91ae42,
         0.92 + 0.13 * sin(x * 0.43 + z * 0.47) + 0.08 * cos(z * 1.45),

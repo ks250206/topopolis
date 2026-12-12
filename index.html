@@ -9,7 +9,7 @@
     <meta name="theme-color" content="#102730" />
     <meta
       name="description"
-      content="4本の川が頭上まで巡る円筒世界。水辺の街を歩き、日輪岳に登り、舟で隣町を訪ねる一人称・三人称の散策ゲーム。"
+      content="4本の川が頭上まで巡る円筒世界。水中洞窟から光る中心軸まで探索し、舟で7つの港を巡る一人称・三人称の散策ゲーム。"
     />
     <link rel="icon" href="/mark.svg" />
     <title>TOPOPOLIS — 水環の街</title>
@@ -75,12 +75,14 @@
         <svg viewBox="0 0 32 32">
           <circle cx="16" cy="16" r="12" />
           <circle id="marker" cx="16" cy="28" r="3" /></svg
-        ><span id="angle"></span>
+        ><span id="angle"></span><span id="almanac"></span>
       </div>
       <div id="altitude"></div>
       <div id="nearby">
         <button id="speak"><kbd>E</kbd><span></span></button>
         <button id="pilot" hidden><kbd>K</kbd><span></span></button>
+        <button id="dive" hidden><kbd>X</kbd><span>潜る</span></button>
+        <button id="axis" hidden><kbd>L</kbd><span>中心軸へ</span></button>
         <button id="embark"><kbd>R</kbd><span></span></button>
       </div>
       <button id="speech" hidden>
@@ -103,7 +105,16 @@
         <h2>設定</h2>
         <label>時間帯</label>
         <div class="options" id="hours">
-          <button>昼</button><button>夕暮れ</button><button>夜</button>
+          <button>昼</button><button>夕暮れ</button><button>夜</button><button>朝</button>
+        </div>
+        <label for="hour">時刻 <output></output></label
+        ><input id="hour" type="range" min="0" max="1439" step="1" />
+        <label class="checkbox"
+          ><input type="checkbox" id="cycle" checked />時間を進める（12分で1日）</label
+        >
+        <label>天候</label>
+        <div class="options" id="weather">
+          <button>自動</button><button>晴れ</button><button>霧</button><button>雨</button>
         </div>
         <label for="speed">視点感度 <output></output></label>
         <input type="range" id="speed" min="0.25" max="2" step=".05" value="1" />
@@ -135,6 +146,12 @@
             <dd><kbd>R</kbd></dd>
             <dt>自動航行の切り替え</dt>
             <dd><kbd>K</kbd> 航路上</dd>
+            <dt>潜水・浮上</dt>
+            <dd><kbd>X</kbd></dd>
+            <dt>山頂と中心軸の往復</dt>
+            <dd><kbd>L</kbd></dd>
+            <dt>天候の切り替え</dt>
+            <dd><kbd>Y</kbd></dd>
             <dt>ジャンプ</dt>
             <dd><kbd>Space</kbd></dd>
             <dt>地図 / 設定</dt>
@@ -159,24 +176,49 @@
           桟橋の先で右折し、4つの橋を結ぶ道をたどると一周できます。一周ツアーは最初の橋から自動で歩きます。途中で移動操作をすると、そこから自由に歩けます。
         </p>
         <p>
-          舟は前後入力で進み、左右入力で舵を切ります。降りると水の中では泳ぎます。「船旅」で出発すると、橋をくぐり峡谷を抜けて隣町へ自動で進みます。移動操作で手動に切り替わります。地図の「航路」で現在地を確認できます。
+          舟は前後入力で進み、左右入力で舵を切ります。降りると水の中では泳ぎます。「船旅」で出発すると、橋をくぐり峡谷を抜けて隣町へ自動で進みます。移動操作で手動に切り替わります。地図の「全航路」で7つの港から目的地を選べます。
         </p>
         <p>
           地図の「登山ツアー」で日輪岳を自動で登れます。自力で登るときは登山口から灯りの並ぶ道をたどってください。
         </p>
+        <p>
+          潜水中は見ている方向に泳ぎます。「蛍石の洞窟」を通ると隣の川に出られます。途中で「出口へ泳ぐ」を選ぶと、近い出口から自動で浮上します。
+        </p>
+        <p>
+          日輪岳の山頂からは中心軸へ上がれます。軸のそばでは移動をやめても体が漂います。<span
+            class="desktop"
+            >Spaceで上昇、Xで下降します。</span
+          >
+        </p>
+        <p>設定で天候を選び、時間を止めることができます。時刻によって住民の居場所も変わります。</p>
         <p>地図から各地点に移動できます。水辺を進むときは浅瀬を歩き、深い場所では泳ぎます。</p>
       </section>
       <section id="map">
         <div class="eyebrow">DISTRICT MAP</div>
         <h2>水環の街</h2>
         <div id="mapMode" class="options">
-          <button>円筒全周</button><button>集落の詳細</button><button>航路</button>
+          <button>円筒全周</button><button>集落の詳細</button><button>茜航路</button
+          ><button>全航路</button>
         </div>
         <canvas id="chart" width="680" height="500" aria-label="現在地の地図"></canvas>
+        <div id="routeControls" hidden>
+          <div id="from"></div>
+          <div class="options">
+            <select aria-label="行き先" id="destination"></select
+            ><button id="depart">出航</button>
+          </div>
+          <small
+            >金色は自動航路。水色の横運河から他の川にも入れます。下の港名を選ぶと直接移動します。</small
+          >
+        </div>
         <div id="stops"></div>
         <div id="trips" class="options">
           <button id="mapTour">一周ツアー</button><button id="climb">登山ツアー</button
           ><button id="launch">茜岬へ船旅</button>
+        </div>
+        <div class="options" id="experiences">
+          <button id="reef">水中回廊</button><button id="cave">蛍石の洞窟</button
+          ><button id="toAxis">中心軸へ</button>
         </div>
       </section>
     </dialog>

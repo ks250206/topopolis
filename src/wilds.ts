@@ -141,6 +141,8 @@ export function falls(b: Batch) {
   for (const [z, side] of [
     [-494, -1],
     [-638, 1],
+    [-2990, 1],
+    [-3070, -1],
   ]) {
     for (let i = -16; i < 16; i++) {
       const strand = (j: number, t: number): P => {

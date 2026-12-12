@@ -47,7 +47,7 @@ export function noiseTexture() {
 export const common = `
 uniform sampler2D noiseMap;
 uniform vec3 sun, haze;
-uniform float dusk, night, time;
+uniform float dusk, night, time,rain,mistiness;
 float fb(vec2 p){return texture2D(noiseMap,p).g;}
 float noise2(vec2 p){return texture2D(noiseMap,p).r;}
 float sat(float f){return clamp(f,0.,1.);}
@@ -135,12 +135,12 @@ export function createSky(renderer: T.WebGLRenderer, uniforms: Record<string, T.
       }),
     ),
   )
-  const rt = new T.WebGLCubeRenderTarget(1024, {
-    generateMipmaps: true,
-    minFilter: T.LinearMipmapLinearFilter,
-  })
-  const lens = new T.CubeCamera(0.1, 10, rt)
-  return () => {
+  return (size: number) => {
+    const rt = new T.WebGLCubeRenderTarget(size, {
+      generateMipmaps: true,
+      minFilter: T.LinearMipmapLinearFilter,
+    })
+    const lens = new T.CubeCamera(0.1, 10, rt)
     lens.update(renderer, space)
     return rt.texture
   }

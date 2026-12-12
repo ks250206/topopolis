@@ -1,8 +1,20 @@
-import { northLimit, portZ, quay, smooth } from './valley.ts'
+import { inTunnel, roofed, passageDepth, passageZ, westMouth, eastMouth } from './cavern.ts'
+import { Ballistic, AxisTrip, weight } from './gravity.ts'
+import { radius } from './ring.ts'
+import {
+  ports,
+  stopIndex,
+  nearestPort,
+  portDistance,
+  northLimit,
+  portZ,
+  quay,
+  smooth,
+} from './valley.ts'
 import { Skiff } from './skiff.ts'
 import { peakX, peakZ, mountainPath, summitView, ridge } from './peak.ts'
 import { blocks, onDock, deckY } from './harbor.ts'
-import { height, bank } from './land.ts'
+import { height, bank, riverBed } from './land.ts'
 import { max, min, sin, cos, hypot, PI } from './mesh.ts'
 import type { Soundscape } from './sound.ts'
 import { arc, bridge, circumference, trail, wrap } from './ring.ts'
@@ -18,7 +30,16 @@ export const stops = [
   { name: '翡翠の水門', en: 'Jade Locks', x: 600, z: trail, yaw: PI / 2, pitch: 0.18 },
   { name: '日輪岳 登山口', en: 'Sunspire Trail', ...mountainPath(0), yaw: PI / 2, pitch: 0.13 },
   { name: '日輪岳 山頂', en: 'Sunspire Peak', ...summitView },
-  { name: '茜岬の港', en: 'Ember Cape', x: quay, z: portZ, yaw: 0.37, pitch: 0.12 },
+  ...ports
+    .slice(1)
+    .map((p, i) => ({
+      name: i ? p.name : '茜岬の港',
+      en: p.en,
+      x: quay,
+      z: p.z,
+      yaw: [0.37, -0.82, -1.25, 0.54, -1.09, -0.58][i],
+      pitch: [0.12, 0.23, 0.13, 0.51, 0.38, 0.45][i],
+    })),
 ]
 export const floor = (x: number, z: number) =>
   max(onDock(x, z) ? deckY : bridge(x, z) || -2, height(x, z), -0.88)
@@ -33,10 +54,74 @@ export class Walker {
   touring = false
   climbing = false
   ascent = 0
+  flight?: AxisTrip
+  depth = 0
+  escaping = 0
+  get underground() {
+    return roofed(this.x, this.z, this.depth)
+  }
+  tunnel() {
+    this.travel(0)
+    this.x = westMouth - 4
+    this.z = passageZ
+    this.y = -0.88
+    this.depth = passageDepth
+    this.pitch = 0
+    this.yaw = PI / 2
+  }
+  private air?: Ballistic
+  get axisDistance() {
+    return this.flight
+      ? hypot(this.flight.side * this.flight.mix, radius - this.y - 1.64)
+      : radius - this.y - this.jump
+  }
+  get gravity() {
+    return this.flight ? this.axisDistance / radius : weight(this.y + this.jump, this.vx)
+  }
+  get canDive() {
+    return !this.aboard && !this.flight && this.y < -0.45 && riverBed(this.x, this.z) < -1.7
+  }
+  dive() {
+    if (this.underground) {
+      this.escaping = this.escaping ? 0 : this.x < (westMouth + eastMouth) / 2 ? -1 : 1
+      if (this.escaping) {
+        this.yaw = (PI / 2) * this.escaping
+        this.pitch = 0
+      }
+      return
+    }
+    if (this.depth) {
+      this.escaping = this.depth = 0
+      this.pitch = 0.02
+      return
+    }
+    if (!this.canDive) return
+    this.depth = min(2.6, -riverBed(this.x, this.z) - 1)
+    this.pitch = -0.13
+  }
+  reef() {
+    this.travel(0)
+    this.x = 12
+    this.z = 12
+    this.y = -0.88
+    this.yaw = 0.31
+    this.dive()
+  }
+  ascend() {
+    if (this.flight) {
+      this.flight.descend()
+      return
+    }
+    if (this.location !== 9 || this.jump) return
+    this.travel(9)
+    this.flight = new AxisTrip()
+  }
   readonly boat = new Skiff()
   aboard = false
   get canBoard() {
-    return hypot(this.x - this.boat.x, this.z - this.boat.z) < 3.7
+    return (
+      !this.flight && this.depth === 0 && hypot(arc(this.x - this.boat.x), this.z - this.boat.z) < 3.7
+    )
   }
   embark() {
     if (this.aboard) {
@@ -57,6 +142,7 @@ export class Walker {
     }
     if (!this.canBoard) return
     this.stop()
+    this.air = undefined
     this.aboard = true
     this.x = this.boat.x
     this.z = this.boat.z
@@ -66,10 +152,13 @@ export class Walker {
     this.pitch = -0.08
   }
   sail(north = false) {
-    this.travel(north ? 10 : 0)
-    this.boat.reset(north)
+    this.voyage(north ? 1 : 0, north ? 0 : 1)
+  }
+  voyage(from: number, to: number) {
+    this.travel(stopIndex(from))
+    this.boat.moor(from)
     this.embark()
-    this.boat.start()
+    this.boat.start(to)
     this.yaw = this.boat.yaw
     this.pitch = 0.055
   }
@@ -100,11 +189,15 @@ export class Walker {
     const { x, z, yaw, pitch } = stops[index]
     this.stop()
     this.aboard = false
+    if (index >= 10 || index === 0) this.boat.moor(index ? index - 9 : 0)
     this.x = x
     this.z = z
     this.y = floor(x, z)
     this.yaw = yaw
     this.pitch = pitch
+    this.depth = this.escaping = 0
+    this.air = undefined
+    this.flight = undefined
     this.jump = this.vertical = this.bob = this.circuitDistance = 0
   }
   stop() {
@@ -120,14 +213,19 @@ export class Walker {
     this.pitch = clamp(this.pitch - dy * this.sensitivity * 0.00223, -PI * 0.493, PI * 0.493)
   }
   leap() {
-    if (!this.aboard && this.jump <= 0 && this.y > -0.5) this.vertical = 4.6
+    if (!this.flight && !this.aboard && !this.air && this.y > -0.5) this.vertical = 4.6
   }
   startTour() {
     this.travel(4)
     this.touring = true
   }
   get location() {
-    if (this.z < portZ + 76) return 10
+    if (this.flight) return 9
+    if (this.z < portZ + 76) {
+      const town = nearestPort(this.z)
+      if (portDistance(this.z) < 76) return stopIndex(town)
+      return stops.length + 5 + town
+    }
     if (this.z < -996) return stops.length + 4
     if (this.z < -720) return stops.length + 3
     if (this.z < -368) return stops.length + 2
@@ -185,6 +283,59 @@ export class Walker {
     const forward = key('KeyW') - key('KeyS') - this.stickY,
       right = key('KeyD') - key('KeyA') + this.stickX
     const run = key('ShiftLeft') || key('ShiftRight') || hypot(this.stickX, this.stickY) > 0.89
+    if (this.flight) {
+      const f = this.flight
+      f.step(dt, this.yaw, this.pitch, forward, right, key('Space') - key('KeyX'))
+      this.x = wrap(summitView.x + f.rotation * radius)
+      this.z = summitView.z + f.mix * (f.along - 6)
+      this.y = 78 + (radius - 78 - 1.64 - 1.67 + f.rise) * f.mix
+      if (!this.freeLook || f.returning) {
+        this.yaw = PI + 0.24 * f.mix
+        this.pitch = 1.18 * (1 - f.mix) + 0.11 * f.mix
+      }
+      if (f.returning && f.progress === 0) this.travel(9)
+      return
+    }
+    if (this.depth) {
+      if (forward || right) this.escaping = 0
+      if (this.escaping) {
+        this.x += dt * 5 * this.escaping
+        const gain = 1 - Math.exp(-dt * 4)
+        this.depth += (passageDepth - this.depth) * gain
+        this.z += (passageZ - this.z) * gain
+        if (this.x < westMouth - 1 || this.x > eastMouth + 1) this.dive()
+        return
+      }
+      const speed = run ? 5 : 3.2
+      const h = cos(this.pitch) * forward
+      const nx = wrap(this.x + (h * sin(this.yaw) + right * cos(this.yaw)) * dt * speed)
+      const nz = clamp(
+        this.z + (-h * cos(this.yaw) + right * sin(this.yaw)) * dt * speed,
+        northLimit,
+        46,
+      )
+      const proposed = this.depth - (sin(this.pitch) * forward + key('Space')) * dt * speed
+      if (inTunnel(nx, nz, proposed)) {
+        this.x = nx
+        this.z = nz
+        this.depth = proposed
+        return
+      }
+      if (this.underground) {
+        if (inTunnel(nx, this.z, this.depth)) this.x = nx
+        if (inTunnel(this.x, nz, this.depth)) this.z = nz
+        if (inTunnel(this.x, this.z, proposed)) this.depth = proposed
+        return
+      }
+      const bottom = -riverBed(nx, nz)
+      if (bottom > 1.62 && bottom > this.depth + 0.48) {
+        this.x = nx
+        this.z = nz
+      }
+      this.depth = clamp(proposed, 0.45, -riverBed(this.x, this.z) - 0.58)
+      if (this.depth <= 0.46 && key('Space')) this.dive()
+      return
+    }
     if (this.aboard) {
       const prev = this.boat.yaw
       this.boat.advance(dt, clamp(forward, -0.6, 1), right, !!run)
@@ -241,6 +392,12 @@ export class Walker {
         }
       }
     }
+    if (this.vertical > 0 && !this.air) {
+      this.air = new Ballistic(this.y, this.vx, this.vertical)
+      this.vertical = 0
+    }
+    const arcStep = this.air?.step(dt)
+    if (arcStep) x = this.x + arcStep.dx
     // Low railings can be jumped. Leave the branching docks open.
     if (
       this.jump < 0.61 &&
@@ -280,9 +437,13 @@ export class Walker {
     // Keep a swimmer below the deck while crossing through a high arch.
     const ground =
       this.y < -0.3 && bridge(this.x, z) > 2.8 ? max(-0.88, height(this.x, z)) : floor(this.x, z)
+    const lastY = this.y
     this.y = max(ground - 0.16, this.y + (ground - this.y) * t)
-    this.vertical -= 12 * dt
-    this.jump = max(0, this.jump + dt * this.vertical)
+    if (!this.air && !this.climbing && !this.touring && lastY - ground > 0.64 && lastY > 0) {
+      this.air = new Ballistic(lastY, this.vx, 0)
+    }
+    this.jump = this.air ? max(0, radius - this.air.r - this.y) : 0
+    if (!this.jump) this.air = undefined
     if (!this.jump) {
       this.vertical = 0
       this.distance += ds
