@@ -41,6 +41,13 @@ export class Soundscape {
     if (life) src.stop(t + life)
     return filter
   }
+  call(voice: number) {
+    if (!this.enabled) return
+    const f = 510 + (voice % 5) * 64
+    this.tone(f * 0.82, f * 1.28, 0.047, 0, 0.21)
+    this.tone(f * 1.5, f * 1.12, 0.035, 0.125, 0.26)
+    this.tone(f * 2, f * 1.7, 0.012, 0.17, 0.18)
+  }
   step(wood: boolean, wet: boolean) {
     if (!this.enabled) return
     this.noise(wet ? 2300 : wood ? 410 : 1130, wet ? 0.17 : wood ? 0.355 : 0.139, wet ? 0.47 : 0.258)
@@ -61,13 +68,17 @@ export class Soundscape {
     src.start(t)
     src.stop(t + duration)
   }
-  update(near: number, night: boolean) {
+  update(near: number, night: boolean, cascade: number, speed: number) {
     if (!this.enabled) return
     const t = this.ctx!.currentTime
-    this.river!.frequency.setTargetAtTime(430 + near * (720 + 276 * Math.sin(t * 0.92)), t, 0.2)
+    this.river!.frequency.setTargetAtTime(
+      430 + cascade * 4400 + speed * 72 + near * (720 + 276 * Math.sin(t * 0.92)),
+      t,
+      0.2,
+    )
     if (t > this.nextWave) {
-      this.noise(1700, 0.042 * near + 0.004, 1.6)
-      this.nextWave = t + 1 + Math.random() * 1.3
+      this.noise(1700, 0.042 * near + 0.004 + cascade * 0.19 + speed * 0.007, 1.6)
+      this.nextWave = t + (1 + Math.random() * 1.3) / (1 + speed * 0.16 + cascade * 1.4)
     }
     if (t > this.nextCall) {
       const f = night ? 3450 : 1750 + Math.random() * 860

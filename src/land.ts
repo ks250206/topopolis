@@ -1,3 +1,5 @@
+import { gorge, portZ, smooth } from './valley.ts'
+import { mountain, mountainTint } from './peak.ts'
 import {
   Batch,
   type P,
@@ -20,11 +22,6 @@ import {
 } from './mesh.ts'
 import { links, onDock, block, blocks } from './harbor.ts'
 import { seam, wrap, river, trail, circumference } from './ring.ts'
-const saturate = (v: number) => max(0, min(1, v))
-function smooth(v: number) {
-  v = saturate(v)
-  return v * v * (3 - 2 * v)
-}
 export function shore(z: number) {
   return (
     -5.9 +
@@ -49,13 +46,15 @@ export function bank(x: number, z: number) {
   const k = x < 120 ? 0 : x < 330 ? 1 : x < 533 ? 2 : 3
   const { center, width } = river(k, z)
   let d = Math.abs(x - center) - width
-  if (k === 0)
-    d =
+  if (k === 0 && z > -85) {
+    const original =
       x < 10
         ? x < shore(z)
           ? shore(z) - x
           : Math.max(shore(z) - x, -12)
         : x - (56 + 5 * sin((z + 30) * 0.077) + 4 * sin((z + 30) * 0.17))
+    d += (original - d) * smooth((z + 85) / 27)
+  }
   // Side channels branch off downstream and meet their main river again.
   if (k > 0 && z > -8 && z < 80) {
     const fork = sin(((z + 8) * Math.PI) / 88)
@@ -63,8 +62,7 @@ export function bank(x: number, z: number) {
   }
   return d
 }
-export function height(x: number, z: number) {
-  x = wrap(x)
+function plain(x: number, z: number) {
   if (x <= 20) return villageHeight(x, z)
   const d = bank(x, z)
   const rough =
@@ -73,7 +71,25 @@ export function height(x: number, z: number) {
   const crest = 9 * smooth(1 - hypot(x - 400, z + 23) / 36)
   const h = min(0.17 + 0.39 * d, 1.18 + 0.11 * sin(x + z) + hill * smooth((d - 6) / 27) + crest)
   const blend = smooth((x - (circumference - 108)) / 36)
-  return h * (1 - blend) + villageHeight(x - circumference, z) * blend
+  return mountain(x, z, h * (1 - blend) + villageHeight(x - circumference, z) * blend)
+}
+// Mountains on either bank rise out of the same continuous, walkable surface.
+// Use periodic terms at the seam, including the roughness of the ridge.
+export function height(x: number, z: number) {
+  x = wrap(x)
+  if (z >= -58) return plain(x, z)
+  const u = x > 650 ? x - circumference : x
+  const d = bank(x, z)
+  const a = (x * Math.PI) / 400
+  const crag = gorge(z) * smooth((105 - Math.abs(u - 25)) / 30)
+  const hills = sin(a * 9 + z * 0.028) + 0.53 * sin(a * 21 - z * 0.057) + 0.31 * cos(a * 29 + z * 0.133)
+  const rise = (9 + 5 * hills + 9 * crag) * smooth((d - 5) / 34)
+  const cliff = crag * (17 + 6 * hills + 2 * cos(z * 0.49 + a * 48)) * smooth((d - 1) / 9)
+  const inland = 1.31 + rise + cliff + 0.16 * sin(56 * a + z * 0.38)
+  const y = Math.min(inland, 0.16 + d * (0.49 + crag * smooth(d / 4) * 2.5))
+  if (z <= -85) return y
+  const f = smooth((-z - 58) / 27)
+  return plain(x, z) * (1 - f) + y * f
 }
 function lane(z: number) {
   return -15 + 1.84 * sin(z * 0.18)
@@ -87,16 +103,43 @@ export function path(x: number, z: number) {
 export function ground(b: Batch) {
   // Use a finer grid at the walking surface and a coarser one along the axis.
   let last: number[] = []
-  for (let z = -320; z <= 320; z += z < -60 || z >= 60 ? 5 : 1) {
+  for (
+    let z = portZ - 380;
+    z <= 320;
+    z += z < portZ - 100 || z >= 65 ? 5 : z < -70 && Math.abs(z - portZ) > 50 ? 2 : 1
+  ) {
     const row: number[] = []
-    for (let x = seam; x <= seam + circumference; x += x < 20 ? 1 : 2) {
+    for (let x = seam; x <= seam + circumference; x += x < 20 || (x >= 268 && x < 392) ? 1 : 2) {
       const i = row.length,
         y = max(-2, height(x, z))
       const grass = tint(
         x > 515 ? 0x70ae61 : x > 310 ? 0xaaaf67 : x > 110 ? 0xbcb64a : 0x91ae42,
         0.92 + 0.13 * sin(x * 0.43 + z * 0.47) + 0.08 * cos(z * 1.45),
       )
-      const color = y < 0.4 || (abs(z) < 55 && path(x, z) < 1.26) ? 0xdbaf72 : grass
+      const north = z < -80 && (x < 132 || x > 698)
+      const hue =
+        y < 0.5
+          ? 0xedc990
+          : y > 6 && gorge(z) > 0.42 && north
+            ? y > 26
+              ? 0x8b9785
+              : 0x776d65
+            : north
+              ? z < -990
+                ? 0xb1a249
+                : z < -752
+                  ? 0x9dbf52
+                  : 0x609057
+              : grass
+      const walkway =
+        Math.abs(z - portZ) < 34 &&
+        x > 52 &&
+        x < 74 &&
+        (abs(x - 59) < 1.6 || abs(z - portZ) < 1.43 || abs(z - portZ + 21) < 1.42)
+      const color =
+        z < -80
+          ? tint(walkway ? 0xddac72 : hue, 0.96 + 0.065 * sin(x * 0.46 + z * 0.21))
+          : mountainTint(x, y, z, y < 0.4 || (abs(z) < 55 && path(x, z) < 1.26) ? 0xdbaf72 : grass)
       const v = b.pos.length / 3
       b.vertex([x, y, z], tint(color, rand(0.94, 1.055)), Ground, 0)
       row.push(v)

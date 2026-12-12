@@ -1,3 +1,4 @@
+import { channel } from './valley.ts'
 // X is arc length on the inner wall. Z follows the axis, and Y points inward.
 // Keep the mesh seam in a forest, away from the village and the halfway vista.
 export const circumference = 800,
@@ -15,6 +16,7 @@ export function cylinder(x: number, y: number, eye: number) {
 
 export const streams = [24, 210, 444, 613]
 export function river(index: number, z: number) {
+  if (index === 0 && z < -58) return { ...channel(z), flow: 1 }
   const t = z - trail
   const width = [29, 18, 21, 15][index] + 2 * Math.sin(0.154 * t)
   const center =
@@ -30,6 +32,6 @@ export const bridges = [
 export function bridge(x: number, z: number) {
   if (Math.abs(z - trail) > 1.68) return 0
   for (const [a, b] of bridges)
-    if (x >= a && x <= b) return 1.04 + 1.48 * Math.sin((Math.PI * (x - a)) / (b - a))
+    if (x >= a && x <= b) return 1.04 + (a === 9 ? 5.2 : 1.48) * Math.sin((Math.PI * (x - a)) / (b - a))
   return 0
 }

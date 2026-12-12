@@ -1,3 +1,4 @@
+import { portZ, quay } from './valley.ts'
 import {
   Batch,
   type P,
@@ -80,6 +81,10 @@ export const deckY = 1.04
 export const links = [-30, -9, 21]
 export function onDock(x: number, z: number, margin = 0) {
   return (
+    (abs(x - quay) < 1.85 + margin && abs(z - portZ) < 27 + margin) ||
+    (x >= quay - margin &&
+      x <= 56 + margin &&
+      [0, -21, 21].some((k) => abs(z - portZ - k) < 1.6 + margin)) ||
     (abs(x) < 1.85 + margin && z >= -34 - margin && z <= 26 + margin) ||
     links.some(
       (k) => abs(z - k) < 1.62 + margin && x >= -11 - margin && x <= (k === -30 ? 9 : 0) + margin,

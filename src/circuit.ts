@@ -85,7 +85,7 @@ function orrery(b: Batch, p: P, r: number) {
     }
   }
 }
-function spire(b: Batch, x: number, z: number, h: number, accent: number) {
+export function spire(b: Batch, x: number, z: number, h: number, accent: number) {
   const p: P = [x, height(x, z), z]
   block(x, z, 3.05)
   for (let j = 0; j < 6; j++) {
@@ -131,6 +131,7 @@ export function circuit(b: Batch) {
     const x = rand(59, seam + circumference),
       z = rand(-65, 65),
       y = height(x, z)
+    if (x > 268 && x < 392 && z > -28) continue
     if (abs(x - 400) < 7 && z > trail && z < -4) continue
     if (y < 1.45 || abs(z - trail) < 5 || blocks.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + 1.5))
       continue
@@ -146,29 +147,28 @@ export function circuit(b: Batch) {
       b.blob([x, y + 0.7 * h, z], h * 0.28, h * 0.35, h * 0.28, col, 6, 4, 0.21, Leaf)
     }
   }
-  // Mountain belts mark the ends of the walkable section along the axis.
-  for (const sign of [-1, 1])
-    for (let i = 0; i < 156; i++) {
-      const x = rand(seam, seam + circumference),
-        z = sign * rand(95, 178)
-      const h = rand(10, 35) * Math.min(1, Math.abs(x - 18) / 49 + 0.04)
-      if (h < 5) continue
-      b.blob(
-        [x, -2, z],
-        rand(15, 34),
-        h,
-        rand(13, 27),
-        pick([0x356757, 0x455956, 0x5b715b]),
-        9,
-        5,
-        0.28,
-        Ground,
-      )
-      for (let j = 0; j < 9; j++) {
-        const p: P = [x + rand(-12, 12), 0, z - sign * rand(18, 32)]
-        pine(b, p, rand(6, 14), true)
-      }
+  // Southern ridge beyond the village.
+  for (let i = 0; i < 156; i++) {
+    const x = rand(seam, seam + circumference),
+      z = rand(95, 178)
+    const h = rand(10, 35) * Math.min(1, Math.abs(x - 18) / 49 + 0.04)
+    if (h < 5) continue
+    b.blob(
+      [x, -2, z],
+      rand(15, 34),
+      h,
+      rand(13, 27),
+      pick([0x356757, 0x455956, 0x5b715b]),
+      9,
+      5,
+      0.28,
+      Ground,
+    )
+    for (let j = 0; j < 9; j++) {
+      const p: P = [x + rand(-12, 12), 0, z - rand(18, 32)]
+      pine(b, p, rand(6, 14), true)
     }
+  }
   for (let x = 68; x < 720; x += 12) {
     if (bridge(x, trail)) continue
     const z = trail + 2.43,

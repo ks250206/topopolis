@@ -567,6 +567,7 @@ p {
   position: static;
   transform: none;
 }
+#voyage,
 #tour,
 #endTour {
   background: #102732be;
@@ -579,11 +580,13 @@ p {
   font-size: 14px;
   letter-spacing: 0.095em;
 }
+#voyage:hover,
 #tour:hover,
 #endTour:hover {
   border-color: var(--gold);
   background: #102732e8;
 }
+#voyage svg,
 #tour svg {
   color: var(--gold);
 }
@@ -632,6 +635,7 @@ p {
     bottom: calc(84px + env(safe-area-inset-bottom));
   }
   #actions #start,
+  #voyage,
   #tour {
     padding: 0 15px;
     gap: 6px;
@@ -648,6 +652,7 @@ p {
 }
 @media (max-width: 360px) {
   #actions #start,
+  #voyage,
   #tour {
     padding: 0 9px;
     font-size: 11px;
@@ -676,5 +681,202 @@ p {
 @media (max-width: 640px) {
   #orbit {
     left: 12px;
+  }
+}
+#viewMode[aria-pressed='true'] {
+  background: #163537d6;
+  color: var(--gold);
+  border-color: var(--gold);
+}
+#trips {
+  margin-top: 15px;
+}
+#trips button {
+  font-size: 13px;
+  border-color: #ffdc9377;
+  color: var(--gold);
+}
+#trips button:hover {
+  color: #17232b;
+  background: var(--gold);
+}
+#nearby,
+#speech,
+#altitude {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#nearby {
+  bottom: calc(var(--top) + 9px);
+}
+#nearby button,
+#speech,
+#altitude {
+  background: #0d242eed;
+  backdrop-filter: blur(14px);
+  box-shadow: 0 5px 22px #0002;
+  border: 1px solid #fff5;
+}
+#nearby button {
+  height: 46px;
+  padding: 0 18px;
+  border-radius: 28px;
+  gap: 11px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+#nearby kbd {
+  color: var(--gold);
+  border-color: #fdda92aa;
+}
+#nearby button[hidden],
+#speech[hidden],
+#altitude[hidden] {
+  display: none;
+}
+#altitude {
+  top: calc(var(--top) + 57px);
+  border-radius: 20px;
+  white-space: nowrap;
+  padding: 7px 17px;
+  font-size: 13px;
+  color: var(--gold);
+  letter-spacing: 0.06em;
+}
+#speech {
+  bottom: var(--top);
+  width: min(560px, 90vw);
+  min-height: 118px;
+  align-items: flex-start;
+  flex-direction: column;
+  text-align: left;
+  padding: 20px 26px;
+  border-radius: 18px;
+  color: var(--ivory);
+  gap: 8px;
+}
+#speaker {
+  font-size: 14px;
+  color: var(--gold);
+  letter-spacing: 0.14em;
+}
+#line {
+  font-size: 16px;
+  line-height: 1.85;
+  letter-spacing: 0.065em;
+}
+#next {
+  font-size: 12px;
+  color: var(--gold);
+  align-self: flex-end;
+}
+body:has(#speech:not([hidden])) #location {
+  display: none;
+}
+@media (pointer: coarse) {
+  #nearby kbd {
+    display: none;
+  }
+  #nearby,
+  #speech {
+    bottom: 154px;
+  }
+  #nearby button {
+    padding: 0 15px;
+    height: 40px;
+  }
+}
+@media (max-width: 640px) {
+  #altitude {
+    top: 118px;
+    font-size: 11px;
+  }
+  #line {
+    font-size: 14px;
+  }
+  #speech {
+    padding: 16px 18px;
+  }
+  .brand {
+    font-size: 12px;
+    gap: 6px;
+  }
+  .brand img {
+    width: 29px;
+  }
+  nav button {
+    width: 32px;
+    height: 32px;
+  }
+  nav button svg {
+    width: 17px;
+    height: 17px;
+  }
+  #trips button {
+    font-size: 11px;
+  }
+}
+@media (max-height: 540px) {
+  #nearby {
+    bottom: 15px;
+  }
+  #speech {
+    bottom: 10px;
+    width: min(430px, 60vw);
+    padding: 12px 17px;
+    min-height: 100px;
+  }
+  #line {
+    font-size: 14px;
+  }
+}
+
+@media (max-width: 1020px) and (min-width: 881px) {
+  #actions {
+    bottom: 92px;
+  }
+}
+@media (max-width: 530px) {
+  #actions {
+    gap: 6px;
+  }
+  #actions #tour svg,
+  #actions #voyage svg {
+    display: none;
+  }
+  #actions #tour,
+  #actions #voyage,
+  #actions #start {
+    padding: 0 11px;
+    letter-spacing: 0.025em;
+  }
+  #status {
+    font-size: 11px;
+    padding: 9px 12px;
+  }
+}
+@media (max-width: 360px) {
+  #actions #tour,
+  #actions #voyage,
+  #actions #start {
+    padding: 0 8px;
+  }
+}
+@media (max-height: 800px) {
+  #chart {
+    max-height: 36dvh;
+    width: auto;
+    max-width: 100%;
+    margin: 0 auto 9px;
+  }
+  #map h2 {
+    margin: 6px 0 12px;
+  }
+  #stops button {
+    height: 34px;
   }
 }

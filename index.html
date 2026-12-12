@@ -9,7 +9,7 @@
     <meta name="theme-color" content="#102730" />
     <meta
       name="description"
-      content="頭上まで川が巡る円筒世界。水辺の集落を自由に歩ける一人称視点の散策ゲーム。"
+      content="4本の川が頭上まで巡る円筒世界。水辺の街を歩き、日輪岳に登り、舟で隣町を訪ねる一人称・三人称の散策ゲーム。"
     />
     <link rel="icon" href="/mark.svg" />
     <title>TOPOPOLIS — 水環の街</title>
@@ -24,6 +24,12 @@
         <i></i>
       </div>
       <nav>
+        <button id="viewMode" title="三人称視点 (V)" aria-label="三人称視点" aria-pressed="false">
+          <svg viewBox="0 0 24 24">
+            <circle cx="12" cy="8" r="3.6" />
+            <path d="M5.5 20c0-8 13-8 13 0M5 3H2v4M19 3h3v4M5 21H2v-4M19 21h3v-4" />
+          </svg>
+        </button>
         <button id="mapButton" title="地図 (M)" aria-label="地図">
           <svg viewBox="0 0 24 24"><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2ZM9 3v16m6-14v16" /></svg>
         </button>
@@ -60,6 +66,10 @@
             <circle cx="12" cy="12" r="1.5" /></svg
           >一周ツアー
         </button>
+        <button id="voyage" title="桟橋から隣町への船旅">
+          <svg viewBox="0 0 24 24"><path d="M2 14h20l-4 5H6zM12 2v12M12 3l-8 8h8m2-6 6 6h-6" /></svg
+          >船旅
+        </button>
       </div>
       <div id="orbit">
         <svg viewBox="0 0 32 32">
@@ -67,6 +77,15 @@
           <circle id="marker" cx="16" cy="28" r="3" /></svg
         ><span id="angle"></span>
       </div>
+      <div id="altitude"></div>
+      <div id="nearby">
+        <button id="speak"><kbd>E</kbd><span></span></button>
+        <button id="pilot" hidden><kbd>K</kbd><span></span></button>
+        <button id="embark"><kbd>R</kbd><span></span></button>
+      </div>
+      <button id="speech" hidden>
+        <span id="speaker"></span><span id="line"></span><span id="next"></span>
+      </button>
       <button id="endTour">自動歩行を終了</button>
       <button id="helpButton" title="操作方法 (H)"><kbd>H</kbd> 操作方法</button>
       <div id="stick"><i></i></div>
@@ -108,6 +127,14 @@
             <dd><kbd>Shift</kbd> + 移動</dd>
             <dt>一周ツアー / 望遠</dt>
             <dd><kbd>G</kbd> / <kbd>Q</kbd> 長押し</dd>
+            <dt>一人称 / 三人称</dt>
+            <dd><kbd>V</kbd></dd>
+            <dt>住民と話す・次へ</dt>
+            <dd><kbd>E</kbd></dd>
+            <dt>舟に乗る・降りる</dt>
+            <dd><kbd>R</kbd></dd>
+            <dt>自動航行の切り替え</dt>
+            <dd><kbd>K</kbd> 航路上</dd>
             <dt>ジャンプ</dt>
             <dd><kbd>Space</kbd></dd>
             <dt>地図 / 設定</dt>
@@ -124,20 +151,33 @@
           <p>
             画面左下のスティックで移動し、右側をスワイプして見回します。スティックを大きく倒すと走れます。
           </p>
-          <p>右下の一時停止ボタンでメニューを表示します。</p>
+          <p>
+            住民や舟に近づいたら画面のボタンをタップ。視点は一時停止して人物アイコンで切り替えます。
+          </p>
         </div>
         <p>
           桟橋の先で右折し、4つの橋を結ぶ道をたどると一周できます。一周ツアーは最初の橋から自動で歩きます。途中で移動操作をすると、そこから自由に歩けます。
+        </p>
+        <p>
+          舟は前後入力で進み、左右入力で舵を切ります。降りると水の中では泳ぎます。「船旅」で出発すると、橋をくぐり峡谷を抜けて隣町へ自動で進みます。移動操作で手動に切り替わります。地図の「航路」で現在地を確認できます。
+        </p>
+        <p>
+          地図の「登山ツアー」で日輪岳を自動で登れます。自力で登るときは登山口から灯りの並ぶ道をたどってください。
         </p>
         <p>地図から各地点に移動できます。水辺を進むときは浅瀬を歩き、深い場所では泳ぎます。</p>
       </section>
       <section id="map">
         <div class="eyebrow">DISTRICT MAP</div>
         <h2>水環の街</h2>
-        <div id="mapMode" class="options"><button>円筒全周</button><button>集落の詳細</button></div>
+        <div id="mapMode" class="options">
+          <button>円筒全周</button><button>集落の詳細</button><button>航路</button>
+        </div>
         <canvas id="chart" width="680" height="500" aria-label="現在地の地図"></canvas>
         <div id="stops"></div>
-        <button id="mapTour" class="action">起点から一周ツアーを開始</button>
+        <div id="trips" class="options">
+          <button id="mapTour">一周ツアー</button><button id="climb">登山ツアー</button
+          ><button id="launch">茜岬へ船旅</button>
+        </div>
       </section>
     </dialog>
     <div id="loading"><img src="/mark.svg" alt="" /><span>TOPOPOLIS</span><i></i></div>

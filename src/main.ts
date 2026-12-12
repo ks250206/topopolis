@@ -1,4 +1,7 @@
-import { degrees } from './ring.ts'
+import { avatar } from './avatar.ts'
+import { radius, degrees } from './ring.ts'
+import { portZ, fairwayStart } from './valley.ts'
+import { population, neighbors } from './people.ts'
 import './style.css'
 import { display } from './render.ts'
 import { buildWorld } from './world.ts'
@@ -15,6 +18,7 @@ const start = el('start'),
 const touch = matchMedia('(pointer:coarse)').matches
 const audio = new Soundscape()
 const player = new Walker()
+if (innerWidth < innerHeight) player.yaw = 0
 function setup() {
   try {
     return display(canvas)
@@ -27,6 +31,131 @@ function setup() {
 const game = setup()
 const animate = buildWorld(game.scene, game.material)
 const { camera } = game
+const folk = population(game.scene, game.material, game.footprints, game.wakes)
+const follow = avatar(game.scene, game.material)
+let third = false
+function changeView() {
+  third = !third
+  const button = el('viewMode')
+  button.setAttribute('aria-pressed', String(third))
+  button.title = third ? '一人称視点 (V)' : '三人称視点 (V)'
+  notice(third ? '三人称視点' : '一人称視点')
+}
+el('viewMode').onclick = changeView
+const eye = camera.position.clone()
+let speaker = -1,
+  lineIndex = 0
+function endChat() {
+  speaker = -1
+  folk.speak(-1, time)
+  el('speech').hidden = true
+}
+function say() {
+  if (!walking || player.aboard || player.touring || player.climbing) return
+  const index = folk.target
+  if (index === -1) return
+  const resident = neighbors[index]
+  if (speaker !== index) {
+    lineIndex = 0
+    speaker = index
+  } else if (++lineIndex >= 2) {
+    endChat()
+    return
+  }
+  folk.speak(index, time)
+  audio.call(index)
+  el('speaker').textContent = resident.name + '  ·  ' + resident.job
+  el('line').textContent = mode === 2 && lineIndex === 0 ? resident.night : resident.lines[lineIndex]
+  el('speech').hidden = false
+  el('next').textContent = (touch ? '' : 'E   ') + (lineIndex === 0 ? '次へ  ▸' : 'またね')
+  el('line').animate([{ opacity: 0.15 }, { opacity: 1 }], { duration: 240 })
+}
+el('speak').onclick = el('speech').onclick = say
+function sail() {
+  if (!player.aboard && !player.canBoard) return
+  endChat()
+  player.embark()
+  play(false)
+  if (player.aboard)
+    notice(touch ? 'スティックの前後で進み、左右で舵を切る' : 'W S で前後進  ·  A D で舵を切る')
+}
+el('embark').onclick = sail
+function cruise() {
+  const boat = player.boat
+  if (player.aboard && boat.pilot) {
+    boat.speed = boat.pilot = 0
+    notice('手動操船')
+    return
+  }
+  if (player.aboard && boat.onCourse) {
+    boat.start()
+    player.yaw = boat.yaw
+    player.pitch = 0.055
+  } else player.sail(player.z < portZ / 2)
+  if (!third) changeView()
+  play(false)
+  notice(
+    boat.pilot > 0 ? '茜岬へ出航  ·  移動操作で手動操船へ' : '風渡りの桟橋へ  ·  移動操作で手動操船へ',
+  )
+}
+el('launch').onclick = el('voyage').onclick = () => {
+  if (dialog.open) dialog.close()
+  cruise()
+}
+el('pilot').onclick = cruise
+el('climb').onclick = () => {
+  dialog.close()
+  player.startAscent()
+  play(false)
+  notice('日輪岳  ·  移動操作で自由散策へ')
+}
+function contextual() {
+  if (
+    speaker >= 0 &&
+    (!walking || speaker !== folk.target || player.aboard || player.climbing || player.touring)
+  )
+    endChat()
+  const visible = walking && !player.touring && !player.climbing && speaker < 0
+  const talk = el('speak'),
+    boat = el('embark')
+  talk.hidden = !visible || player.aboard || folk.target === -1
+  if (!talk.hidden) {
+    const text = neighbors[folk.target].name + 'と話す'
+    const title = talk.querySelector('span')!
+    if (title.textContent !== text) title.textContent = text
+  }
+  boat.hidden = !visible || (!player.canBoard && !player.aboard)
+  if (!boat.hidden) {
+    const title = boat.querySelector('span')!
+    const text = player.aboard ? '舟を降りる' : '舟に乗る'
+    if (text !== title.textContent) title.textContent = text
+  }
+  const vessel = player.boat
+  const pilot = el('pilot')
+  pilot.hidden = !visible || !player.aboard || !vessel.onCourse
+  if (!pilot.hidden) {
+    const text = vessel.pilot ? '手動操船' : vessel.atNorth ? '帰りの船旅' : '自動航行'
+    const title = pilot.querySelector('span')!
+    if (title.textContent !== text) title.textContent = text
+  }
+  const meter = el('altitude')
+  if (player.aboard) {
+    const north = vessel.pilot ? vessel.pilot > 0 : !vessel.homeward
+    const remaining = Math.abs(player.z - (north ? portZ : fairwayStart))
+    const text =
+      (vessel.pilot ? '自動航行　' : '') +
+      (north ? '茜岬' : '風渡り') +
+      (remaining < 0.1 ? ' · 到着' : ' まで ' + Math.round(remaining) + ' m')
+    if (text !== meter.textContent) meter.textContent = text
+    meter.hidden = false
+    return
+  }
+  meter.hidden = !(player.y > 15 || player.climbing || player.location === 8)
+  if (!meter.hidden) {
+    const text = '標高 ' + Math.round(player.y) + ' m　軸まで ' + Math.round(radius - player.y) + ' m'
+    if (text !== meter.textContent) meter.textContent = text
+  }
+}
 const fov = el<HTMLInputElement>('fov'),
   quality = el<HTMLInputElement>('quality')
 const hours = [...el('hours').querySelectorAll('button')]
@@ -96,7 +225,7 @@ function show(id: string) {
   }
   pause()
   document.querySelectorAll('section').forEach((part) => (part.hidden = part.id !== id))
-  if (id === 'map') mapMode(true)
+  if (id === 'map') mapMode(player.z < -60 || player.aboard ? 2 : 0)
   if (!dialog.open) dialog.showModal()
 }
 for (const key of ['map', 'help', 'settings']) el(key + 'Button').onclick = () => show(key)
@@ -108,20 +237,29 @@ el('soundButton').onclick = sound
 el('pause').onclick = pause
 start.onclick = () => play(!touch)
 if (touch) start.querySelector('span')!.textContent = 'タップで散策を開始'
-let ringMap = true
+let chartMode = 0
 const chart = el<HTMLCanvasElement>('chart')
 const tabs = [...el('mapMode').querySelectorAll('button')]
-tabs.forEach((tab, i) => (tab.onclick = () => mapMode(i === 0)))
-function mapMode(ring: boolean) {
-  ringMap = ring
-  drawChart(chart, player, ring)
-  tabs.forEach((tab, i) => tab.setAttribute('aria-pressed', String((i === 0) === ring)))
-  ;[...el('stops').children].forEach((btn, i) => ((btn as HTMLElement).hidden = ring !== i >= 4))
+tabs.forEach((tab, i) => (tab.onclick = () => mapMode(i)))
+function mapMode(index: number) {
+  chartMode = index
+  drawChart(chart, player, index)
+  tabs.forEach((tab, i) => tab.setAttribute('aria-pressed', String(i === index)))
+  ;[...el('stops').children].forEach((btn, i) => {
+    const visible = index === 0 ? i >= 4 && i < 10 : index === 1 ? i < 4 : i === 0 || i === 10
+    ;(btn as HTMLElement).hidden = !visible
+  })
+  el('launch').textContent =
+    player.aboard && player.boat.onCourse && player.z > portZ && player.z < fairwayStart
+      ? '航行を再開'
+      : player.z < portZ / 2
+        ? '帰りの船旅'
+        : '茜岬へ船旅'
 }
 function tour() {
   if (dialog.open) dialog.close()
-  if (player.touring) {
-    player.touring = false
+  if (player.touring || player.climbing) {
+    player.climbing = player.touring = false
     notice('自由散策')
     return
   }
@@ -132,9 +270,9 @@ function tour() {
 el('tour').onclick = el('mapTour').onclick = el('endTour').onclick = tour
 
 chart.onmousemove = (event) =>
-  (chart.style.cursor = stopAt(chart, event, ringMap) >= 0 ? 'pointer' : 'default')
+  (chart.style.cursor = stopAt(chart, event, chartMode) >= 0 ? 'pointer' : 'default')
 chart.onclick = (event) => {
-  const i = stopAt(chart, event, ringMap)
+  const i = stopAt(chart, event, chartMode)
   if (i >= 0) {
     player.travel(i)
     dialog.close()
@@ -142,7 +280,7 @@ chart.onclick = (event) => {
 }
 for (const [i, stop] of stops.entries()) {
   const button = document.createElement('button')
-  button.innerHTML = '<span>0' + (i + 1) + '</span>' + stop.name
+  button.innerHTML = '<span>' + String(i + 1).padStart(2, '0') + '</span>' + stop.name
   button.onclick = () => {
     player.travel(i)
     dialog.close()
@@ -171,6 +309,10 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) pause()
 })
 canvas.addEventListener('pointerdown', (e) => {
+  if (document.pointerLockElement && speaker !== -1) {
+    say()
+    return
+  }
   if (!walking || (e.pointerType === 'mouse' && !document.pointerLockElement))
     play(e.pointerType === 'mouse')
   if (e.pointerType === 'touch' && e.clientX < innerWidth * 0.43 && e.clientY > innerHeight * 0.48) {
@@ -226,6 +368,10 @@ addEventListener('keydown', (e) => {
     pause()
     return
   }
+  if (e.code === 'KeyV') changeView()
+  if (e.code === 'KeyE') say()
+  if (e.code === 'KeyR') sail()
+  if (e.code === 'KeyK' && player.aboard && player.boat.onCourse) cruise()
   if (e.code === 'KeyG') tour()
   if (e.code === 'KeyQ') player.keys.add('KeyQ')
   if (e.code === 'KeyH') show('help')
@@ -282,8 +428,8 @@ function hud() {
     if (deg === 180 && player.touring) notice('半周  ·  天球儀の丘')
     lastDegree = deg
   }
-  if (touring !== player.touring) {
-    touring = player.touring
+  if (touring !== (player.touring || player.climbing)) {
+    touring = player.touring || player.climbing
     body.classList.toggle('touring', touring)
   }
   if (laps !== player.laps) {
@@ -292,7 +438,15 @@ function hud() {
   }
   if (previous === player.location) return
   previous = player.location
-  const here = stops[previous] || { name: '鏡の水路', en: 'Mirror Channel' }
+  const here =
+    stops[previous] ||
+    [
+      { name: '鏡の水路', en: 'Mirror Channel' },
+      { name: '針葉樹の瀬', en: 'Pine Reach' },
+      { name: '双滝峡', en: 'Twin Falls' },
+      { name: '睡蓮の湖', en: 'Lilywater' },
+      { name: '紅葉の入江', en: 'Maple Sound' },
+    ][previous - stops.length]
   el('place').textContent = here.name
   el('english').textContent = here.en.toUpperCase()
   el('location').animate(
@@ -309,15 +463,31 @@ function frame(now: number) {
   const dt = clamp((now - last) / 1000, 0.001, 0.1)
   last = now
   time += dt
+  const climbing = player.climbing,
+    pilot = player.boat.pilot
   if (walking) player.move(dt, audio)
-  audio.update(player.near, mode === 2)
-  camera.position.set(player.x, player.y + 1.64 + player.jump + player.bob, player.z)
-  camera.rotation.set(player.pitch, -player.yaw, 0, 'YXZ')
+  if (climbing && !player.climbing && player.ascent === 1) notice('日輪岳 登頂  ·  標高 78 m')
+  if (
+    pilot &&
+    !player.boat.pilot &&
+    player.boat.landing !== null &&
+    Math.abs(player.z - (pilot > 0 ? portZ : fairwayStart)) < 0.01
+  ) {
+    notice(touch ? '到着  ·  舟を降りて桟橋へ' : '到着  ·  R で桟橋へ')
+    audio.call(2)
+  }
+  const cascade = Math.max(0, 1 - Math.min(Math.abs(player.z + 494), Math.abs(player.z + 638)) / 46)
+  audio.update(player.near, mode === 2, cascade, Math.abs(player.boat.speed))
+  eye.set(player.x, player.y + 1.64 + player.jump + player.bob, player.z)
+  folk.update(time, dt, eye, player.yaw, player.pitch)
+
   const zoom = 1 + Math.max(player.zoom, Number(player.keys.has('KeyQ'))) * 2.65
   if (zoom !== camera.zoom) {
     camera.zoom = zoom
     camera.updateProjectionMatrix()
   }
+  follow(player, camera, time, dt, third, game.footprints[7], game.wakes)
+  contextual()
   hud()
   if (!game.busy()) {
     animate(time, camera.position)

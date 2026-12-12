@@ -35,7 +35,7 @@ export class Batch {
   vertex([x, y, z]: P, c: number, m: number, w: number) {
     this.pos.push(x, y, z)
     this.color.push(c >> 16, (c >> 8) & 255, c & 255)
-    this.info.push(m, w)
+    this.info.push(m, Math.round(w * 255))
   }
   tri(a: P, b: P, c: P, col: number, m = 0, w = 0) {
     const i = this.pos.length / 3
@@ -153,9 +153,14 @@ export class Batch {
     const g = new T.BufferGeometry()
     g.setAttribute('position', new T.Float32BufferAttribute(this.pos, 3))
     g.setAttribute('paint', new T.Uint8BufferAttribute(this.color, 3, true))
-    g.setAttribute('info', new T.Float32BufferAttribute(this.info, 2))
+    g.setAttribute('info', new T.Uint8BufferAttribute(this.info, 2))
     g.setIndex(this.index)
     g.computeVertexNormals()
+    // Store unit normals in normalized bytes. Position stays full precision along the axis.
+    const n = g.getAttribute('normal').array
+    const packed = new Int8Array(n.length)
+    for (let i = 0; i < n.length; i++) packed[i] = Math.round(n[i] * 127)
+    g.setAttribute('normal', new T.BufferAttribute(packed, 3, true))
     this.index = []
     this.pos = []
     this.color = []
