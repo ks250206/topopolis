@@ -554,3 +554,127 @@ p {
     padding: 24px;
   }
 }
+
+#actions {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--top) + 9px);
+  transform: translateX(-50%);
+  display: flex;
+  gap: 10px;
+}
+#actions #start {
+  position: static;
+  transform: none;
+}
+#tour,
+#endTour {
+  background: #102732be;
+  backdrop-filter: blur(12px);
+  border: 1px solid #fff4;
+  border-radius: 28px;
+  padding: 0 21px;
+  gap: 9px;
+  white-space: nowrap;
+  font-size: 14px;
+  letter-spacing: 0.095em;
+}
+#tour:hover,
+#endTour:hover {
+  border-color: var(--gold);
+  background: #102732e8;
+}
+#tour svg {
+  color: var(--gold);
+}
+#endTour {
+  position: absolute;
+  top: var(--top);
+  right: var(--pad);
+  height: 42px;
+  display: none;
+}
+.walking #actions,
+#stops button[hidden] {
+  display: none;
+}
+.walking.touring #endTour {
+  display: flex;
+}
+#orbit {
+  display: none;
+  position: absolute;
+  top: calc(var(--top) + 48px);
+  left: calc(var(--pad) + 4px);
+  gap: 8px;
+  align-items: center;
+  letter-spacing: 0.07em;
+  font-variant-numeric: tabular-nums;
+}
+#orbit svg {
+  color: #fffa;
+  width: 32px;
+  height: 32px;
+}
+#marker {
+  transform-origin: 16px 16px;
+  fill: var(--gold);
+  stroke: none;
+}
+.walking #orbit {
+  display: flex;
+}
+#mapMode {
+  margin-bottom: 14px;
+}
+@media (max-width: 880px) {
+  #actions {
+    bottom: calc(84px + env(safe-area-inset-bottom));
+  }
+  #actions #start,
+  #tour {
+    padding: 0 15px;
+    gap: 6px;
+    font-size: 12px;
+    height: 45px;
+  }
+  #actions #start svg {
+    display: none;
+  }
+  #endTour {
+    font-size: 12px;
+    padding: 0 12px;
+  }
+}
+@media (max-width: 360px) {
+  #actions #start,
+  #tour {
+    padding: 0 9px;
+    font-size: 11px;
+  }
+}
+@media (max-height: 690px) {
+  dialog:has(#map:not([hidden])) {
+    padding: 18px 24px;
+  }
+  #map h2 {
+    margin: 5px 0 10px;
+  }
+  #mapMode {
+    margin-bottom: 8px;
+  }
+  #mapTour {
+    margin-top: 10px;
+  }
+  #chart {
+    max-height: 36vh;
+    width: auto;
+    max-width: 100%;
+    margin: 0 auto 8px;
+  }
+}
+@media (max-width: 640px) {
+  #orbit {
+    left: 12px;
+  }
+}

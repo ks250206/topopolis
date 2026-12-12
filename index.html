@@ -47,12 +47,27 @@
         <div class="eyebrow"><i></i><span id="english">WINDWARD PIER</span></div>
         <h1 id="place">風渡りの桟橋</h1>
       </div>
-      <button id="start">
-        <svg viewBox="0 0 24 24">
-          <rect x="5" y="2" width="14" height="20" rx="7" />
-          <path d="M12 6v4" /></svg
-        ><span>クリックで散策を開始</span>
-      </button>
+      <div id="actions">
+        <button id="start">
+          <svg viewBox="0 0 24 24">
+            <rect x="5" y="2" width="14" height="20" rx="7" />
+            <path d="M12 6v4" /></svg
+          ><span>クリックで散策を開始</span>
+        </button>
+        <button id="tour" title="一周路の起点から自動で歩く (G)">
+          <svg viewBox="0 0 24 24">
+            <path d="M18 7a8 8 0 1 0 1.2 8M18 2v5h-5" />
+            <circle cx="12" cy="12" r="1.5" /></svg
+          >一周ツアー
+        </button>
+      </div>
+      <div id="orbit">
+        <svg viewBox="0 0 32 32">
+          <circle cx="16" cy="16" r="12" />
+          <circle id="marker" cx="16" cy="28" r="3" /></svg
+        ><span id="angle"></span>
+      </div>
+      <button id="endTour">自動歩行を終了</button>
       <button id="helpButton" title="操作方法 (H)"><kbd>H</kbd> 操作方法</button>
       <div id="stick"><i></i></div>
       <button id="pause" aria-label="一時停止">
@@ -91,6 +106,8 @@
             <dd>マウス / 矢印キー</dd>
             <dt>走る</dt>
             <dd><kbd>Shift</kbd> + 移動</dd>
+            <dt>一周ツアー / 望遠</dt>
+            <dd><kbd>G</kbd> / <kbd>Q</kbd> 長押し</dd>
             <dt>ジャンプ</dt>
             <dd><kbd>Space</kbd></dd>
             <dt>地図 / 設定</dt>
@@ -109,13 +126,18 @@
           </p>
           <p>右下の一時停止ボタンでメニューを表示します。</p>
         </div>
+        <p>
+          桟橋の先で右折し、4つの橋を結ぶ道をたどると一周できます。一周ツアーは最初の橋から自動で歩きます。途中で移動操作をすると、そこから自由に歩けます。
+        </p>
         <p>地図から各地点に移動できます。水辺を進むときは浅瀬を歩き、深い場所では泳ぎます。</p>
       </section>
       <section id="map">
         <div class="eyebrow">DISTRICT MAP</div>
         <h2>水環の街</h2>
+        <div id="mapMode" class="options"><button>円筒全周</button><button>集落の詳細</button></div>
         <canvas id="chart" width="680" height="500" aria-label="現在地の地図"></canvas>
         <div id="stops"></div>
+        <button id="mapTour" class="action">起点から一周ツアーを開始</button>
       </section>
     </dialog>
     <div id="loading"><img src="/mark.svg" alt="" /><span>TOPOPOLIS</span><i></i></div>

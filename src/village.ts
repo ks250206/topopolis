@@ -209,7 +209,7 @@ export function village(b: Batch) {
   for (const [x, z] of [
     [-12, 21],
     [-13, -10.8],
-    [-10, -30],
+    [-10, -31.7],
     [-22, -24.8],
     [-17, 4],
     [-28, 17],
@@ -226,7 +226,8 @@ export function village(b: Batch) {
     const x = pick([-11.5, -5.2, -16]),
       z = rand(-36, 28),
       y = height(x, z)
-    if (y < 0.8 || blocks.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + 1)) continue
+    if (Math.abs(z + 30) < 2 || y < 0.8 || blocks.some((o) => Math.hypot(o.x - x, o.z - z) < o.r + 1))
+      continue
     b.post([x, y - 0.19, z], 1.09, 0.39, 0.39, timber, 11, Bark)
     for (const h of [0, 0.61, 0.83]) b.post([x, y + h, z], 0.053, 0.41, 0.41, dark, 11)
     b.post([x, y + 0.9, z], 0.021, 0.34, 0.34, 0xbf8754, 11, Wood)

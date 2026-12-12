@@ -1,6 +1,8 @@
 import * as T from 'three'
 import { village } from './village.ts'
-import { garden, meadow, distant } from './land.ts'
+import { circuit, roadside } from './circuit.ts'
+import { arc, cylinder } from './ring.ts'
+import { garden, meadow, ground } from './land.ts'
 import { Batch, cos, sin, tau, rand, Light } from './mesh.ts'
 import { pier, boat } from './harbor.ts'
 export function buildWorld(scene: T.Scene, material: T.ShaderMaterial) {
@@ -26,12 +28,16 @@ export function buildWorld(scene: T.Scene, material: T.ShaderMaterial) {
     scene.add(hull)
     return hull
   })
-  distant(b)
-  scene.add(...b.cells(material, 180))
+
+  ground(b)
+  scene.add(...b.cells(material, 84))
   garden(b)
   scene.add(...b.cells(material, 24))
+  circuit(b)
+  scene.add(...b.cells(material, 56))
   meadow(b)
-  const grass = b.cells(material, 12)
+  roadside(b)
+  const grass = b.cells(material, 24)
   for (const patch of grass) patch.layers.set(1)
   scene.add(...grass)
   // Small silhouettes provide a familiar sense of scale below the cylinder.
@@ -55,9 +61,31 @@ export function buildWorld(scene: T.Scene, material: T.ShaderMaterial) {
   }
   const seeds = b.mesh(material)
   scene.add(seeds)
+  // Three culls before our vertex shader runs. Transform cell bounds into
+  // the same local tangent frame, retaining flat bounds for the shadow pass.
+  const cells: { src: T.Sphere; dst: T.Sphere }[] = []
+  scene.traverse((obj) => {
+    if (!(obj instanceof T.Mesh) || obj.material !== material) return
+    const src = obj.geometry.boundingSphere
+    if (!src) {
+      obj.frustumCulled = false
+      return
+    }
+    const dst = src.clone()
+    Object.assign(obj, { boundingSphere: dst })
+    cells.push({ src, dst })
+  })
   return (time: number, eye: T.Vector3) => {
-    for (const patch of grass)
-      patch.visible = patch.geometry.boundingSphere!.center.distanceTo(eye) < 39
+    for (const { src, dst } of cells) {
+      const { x, y, z } = src.center
+      const [u, v] = cylinder(x, y, eye.x)
+      dst.center.set(u, v, z)
+      dst.radius = src.radius * 1.08
+    }
+    for (const patch of grass) {
+      const p = patch.geometry.boundingSphere!.center
+      patch.visible = Math.hypot(arc(p.x - eye.x), p.z - eye.z) < 42
+    }
     for (const hull of boats) {
       const t = time + hull.position.z
       hull.rotation.x = 0.021 * sin(t * 0.76)

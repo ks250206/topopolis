@@ -56,7 +56,7 @@ vec3 fogColor(vec3 dir){
 }
 `
 
-// Ray cast the inside of a cylinder. Distances here are measured in radii.
+// Atmospheric scattering, distant ribs and the light strip beyond the traversable landscape.
 // Bake the distant landscape into a cube so its cost is independent of frame rate.
 const fragmentShader =
   common +
@@ -77,25 +77,12 @@ void main(){
  vec3 pos=t*d;
  float a=atan(pos.x,1.-pos.y);
  if(a<-.02)a+=PI*2.;
- vec2 uv=vec2(a,pos.z);
- float h=fb(uv*.36)*.76+fb(uv*1.43)*.22+fb(uv*7.)*.10;
- float fields=noise2(uv*1.7)*.68+noise2(uv*7.)*.32;
- float line=sin(uv.x*3.+1.2*sin(uv.y*1.5)+sin(uv.y*3.3)*.25+(.5-h)*1.8);
- float sea=smoothstep(.12,.15,abs(line)+.42*(h-.52));
- vec3 land=mix(vec3(.073,.31,.27),vec3(.79,.81,.45),smoothstep(.37,.76,fields*.47+h*.56));
- land=mix(land,vec3(.97,.97,.91),smoothstep(.625,.78,h));
- land*=.86+.22*fb(uv*12.);
- land=mix(vec3(.12,.62,.88)*(.74+fields*.54),land,sea);
- float city=texture2D(noiseMap,uv*.37).b;
- land=mix(land,vec3(.98,.94,.81),smoothstep(.65,.89,city)*smoothstep(.46,.77,fields)*.72);
- land*=mix(vec3(1),vec3(1.,.72,.52),dusk);
- land=mix(land,land*vec3(.15,.24,.39)+vec3(1.,.72,.35)*smoothstep(.76,.98,city)*smoothstep(.52,.75,fields),night);
+
  float z=abs(pos.z);
  float aa=min(.05,t*t*.00078);
- float vis=.89*exp(-t*.32)*smoothstep(.01,.32,d.y)*smoothstep(.0,.5,t);
+
  float arch=z<1.?1.:mod(z+.39,2.56)-.39;
- land*=1.-.63*band(arch-.19,.09,aa);
- sky=mix(sky,land,vis);
+
  // Ribbed transverse supports
  float alpha=smoothstep(.03,.4,d.y)*exp(-t*.142);
  float segment=fract(a*62./PI);

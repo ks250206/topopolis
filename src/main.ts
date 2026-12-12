@@ -1,3 +1,4 @@
+import { degrees } from './ring.ts'
 import './style.css'
 import { display } from './render.ts'
 import { buildWorld } from './world.ts'
@@ -95,7 +96,7 @@ function show(id: string) {
   }
   pause()
   document.querySelectorAll('section').forEach((part) => (part.hidden = part.id !== id))
-  if (id === 'map') drawChart(el('chart'), player)
+  if (id === 'map') mapMode(true)
   if (!dialog.open) dialog.showModal()
 }
 for (const key of ['map', 'help', 'settings']) el(key + 'Button').onclick = () => show(key)
@@ -107,10 +108,33 @@ el('soundButton').onclick = sound
 el('pause').onclick = pause
 start.onclick = () => play(!touch)
 if (touch) start.querySelector('span')!.textContent = 'タップで散策を開始'
+let ringMap = true
 const chart = el<HTMLCanvasElement>('chart')
-chart.onmousemove = (event) => (chart.style.cursor = stopAt(chart, event) >= 0 ? 'pointer' : 'default')
+const tabs = [...el('mapMode').querySelectorAll('button')]
+tabs.forEach((tab, i) => (tab.onclick = () => mapMode(i === 0)))
+function mapMode(ring: boolean) {
+  ringMap = ring
+  drawChart(chart, player, ring)
+  tabs.forEach((tab, i) => tab.setAttribute('aria-pressed', String((i === 0) === ring)))
+  ;[...el('stops').children].forEach((btn, i) => ((btn as HTMLElement).hidden = ring !== i >= 4))
+}
+function tour() {
+  if (dialog.open) dialog.close()
+  if (player.touring) {
+    player.touring = false
+    notice('自由散策')
+    return
+  }
+  player.startTour()
+  play(false)
+  notice('自動歩行  ·  移動操作で自由散策へ')
+}
+el('tour').onclick = el('mapTour').onclick = el('endTour').onclick = tour
+
+chart.onmousemove = (event) =>
+  (chart.style.cursor = stopAt(chart, event, ringMap) >= 0 ? 'pointer' : 'default')
 chart.onclick = (event) => {
-  const i = stopAt(chart, event)
+  const i = stopAt(chart, event, ringMap)
   if (i >= 0) {
     player.travel(i)
     dialog.close()
@@ -202,6 +226,8 @@ addEventListener('keydown', (e) => {
     pause()
     return
   }
+  if (e.code === 'KeyG') tour()
+  if (e.code === 'KeyQ') player.keys.add('KeyQ')
   if (e.code === 'KeyH') show('help')
   if (e.code === 'KeyM') show('map')
   if (e.code === 'KeyP') show('settings')
@@ -242,10 +268,28 @@ for (let i = -18; i <= 90; i++) {
   tick.textContent = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][(i / 9 + 8) % 8] ?? ''
   tape.appendChild(tick)
 }
-let previous = -1
+let previous = -1,
+  laps = 0,
+  lastDegree = -1,
+  touring = false
 function hud() {
   tape.style.transform =
     'translateX(' + -(((((player.yaw * 180) / Math.PI) % 360) + 360) % 360) * 2.6 + 'px)'
+  const deg = Math.floor(degrees(player.x))
+  if (lastDegree !== deg) {
+    el('angle').textContent = deg + '°'
+    el('marker').style.transform = 'rotate(' + -deg + 'deg)'
+    if (deg === 180 && player.touring) notice('半周  ·  天球儀の丘')
+    lastDegree = deg
+  }
+  if (touring !== player.touring) {
+    touring = player.touring
+    body.classList.toggle('touring', touring)
+  }
+  if (laps !== player.laps) {
+    laps = player.laps
+    notice('一周達成  ·  800 m')
+  }
   if (previous === player.location) return
   previous = player.location
   const here = stops[previous] || { name: '鏡の水路', en: 'Mirror Channel' }
@@ -269,6 +313,11 @@ function frame(now: number) {
   audio.update(player.near, mode === 2)
   camera.position.set(player.x, player.y + 1.64 + player.jump + player.bob, player.z)
   camera.rotation.set(player.pitch, -player.yaw, 0, 'YXZ')
+  const zoom = 1 + Math.max(player.zoom, Number(player.keys.has('KeyQ'))) * 2.65
+  if (zoom !== camera.zoom) {
+    camera.zoom = zoom
+    camera.updateProjectionMatrix()
+  }
   hud()
   if (!game.busy()) {
     animate(time, camera.position)
@@ -278,6 +327,7 @@ function frame(now: number) {
 }
 function photo() {
   if (dialog.open) dialog.close()
+  animate(time, camera.position)
   game.render(time)
   canvas.toBlob((blob) => {
     if (!blob) return

@@ -19,6 +19,7 @@ import {
   Grass,
 } from './mesh.ts'
 import { links, onDock, block, blocks } from './harbor.ts'
+import { seam, wrap, river, trail, circumference } from './ring.ts'
 const saturate = (v: number) => max(0, min(1, v))
 function smooth(v: number) {
   v = saturate(v)
@@ -33,7 +34,7 @@ export function shore(z: number) {
     23 * smooth((z - 23) / 12)
   )
 }
-export function height(x: number, z: number) {
+function villageHeight(x: number, z: number) {
   const d = shore(z) - x
   const inland = smooth((-x - 10) / 16),
     hill = smooth((d - 9) / 26)
@@ -43,44 +44,68 @@ export function height(x: number, z: number) {
   const knoll = 6 * smooth(1 - hypot(x + 34, z + 25) / 19)
   return min(base + inland * slope * hill + knoll, d * 0.52 + 0.18) + 0.38 * smooth((z - 26) / 10)
 }
+// The terrain, the player's ground contact, and the map use the same river banks.
+export function bank(x: number, z: number) {
+  const k = x < 120 ? 0 : x < 330 ? 1 : x < 533 ? 2 : 3
+  const { center, width } = river(k, z)
+  let d = Math.abs(x - center) - width
+  if (k === 0)
+    d =
+      x < 10
+        ? x < shore(z)
+          ? shore(z) - x
+          : Math.max(shore(z) - x, -12)
+        : x - (56 + 5 * sin((z + 30) * 0.077) + 4 * sin((z + 30) * 0.17))
+  // Side channels branch off downstream and meet their main river again.
+  if (k > 0 && z > -8 && z < 80) {
+    const fork = sin(((z + 8) * Math.PI) / 88)
+    d = min(d, abs(x - center - width - 19 * fork) - 3.2 * fork)
+  }
+  return d
+}
+export function height(x: number, z: number) {
+  x = wrap(x)
+  if (x <= 20) return villageHeight(x, z)
+  const d = bank(x, z)
+  const rough =
+    sin(x * 0.093 + z * 0.048) + 0.62 * cos(z * 0.16 - x * 0.044) + 0.26 * sin(z * 0.28 + x * 0.34)
+  const hill = 4.7 + 2.35 * rough + 5 * smooth((abs(z) - 50) / 60)
+  const crest = 9 * smooth(1 - hypot(x - 400, z + 23) / 36)
+  const h = min(0.17 + 0.39 * d, 1.18 + 0.11 * sin(x + z) + hill * smooth((d - 6) / 27) + crest)
+  const blend = smooth((x - (circumference - 108)) / 36)
+  return h * (1 - blend) + villageHeight(x - circumference, z) * blend
+}
 function lane(z: number) {
   return -15 + 1.84 * sin(z * 0.18)
 }
 export function path(x: number, z: number) {
-  let d = abs(x - lane(z))
+  let d = min(abs(x - lane(z)), abs(z - trail))
   if (x >= lane(z) - 0.4) for (const k of links) d = min(d, abs(z - k))
   if (x < lane(z) + 0.3) d = min(d, abs(z + 27 + 2 * sin(x * 0.22)), abs(z - 19 - 3 * sin(x * 0.16)))
   return d
 }
-function ground(b: Batch) {
-  const step = 0.65
-  let last: P[] = []
-  for (let z = -70; z <= 71; z += step) {
-    const row: P[] = []
-    for (let x = -76; x < 20; x += step) {
-      const i = row.length
-      const u = x + rand(-0.14, 0.14),
-        v = z + rand(-0.14, 0.14)
-      const p: P = [u, height(u, v), v]
-      row.push(p)
-      if (i && last.length && p[1] > -1.6) {
-        const color = (a: P, c: P, d: P) => {
-          const xx = (a[0] + c[0] + d[0]) / 3,
-            zz = (a[2] + c[2] + d[2]) / 3
-          const grass = tint(0x91ae42, 0.9 + 0.16 * sin(xx * 0.43 + zz * 0.47) + 0.08 * cos(zz * 1.45))
-          return tint(
-            p[1] < 0.35 || path(xx, zz) < rand(0.91, 1.36) ? 0xdbaf72 : grass,
-            rand(0.94, 1.055),
-          )
-        }
-        b.tri(last[i - 1], last[i], p, color(last[i - 1], last[i], p), Ground)
-        b.tri(last[i - 1], row[i - 1], p, color(last[i - 1], row[i - 1], p), Ground)
-      }
+export function ground(b: Batch) {
+  // Use a finer grid at the walking surface and a coarser one along the axis.
+  let last: number[] = []
+  for (let z = -320; z <= 320; z += z < -60 || z >= 60 ? 5 : 1) {
+    const row: number[] = []
+    for (let x = seam; x <= seam + circumference; x += x < 20 ? 1 : 2) {
+      const i = row.length,
+        y = max(-2, height(x, z))
+      const grass = tint(
+        x > 515 ? 0x70ae61 : x > 310 ? 0xaaaf67 : x > 110 ? 0xbcb64a : 0x91ae42,
+        0.92 + 0.13 * sin(x * 0.43 + z * 0.47) + 0.08 * cos(z * 1.45),
+      )
+      const color = y < 0.4 || (abs(z) < 55 && path(x, z) < 1.26) ? 0xdbaf72 : grass
+      const v = b.pos.length / 3
+      b.vertex([x, y, z], tint(color, rand(0.94, 1.055)), Ground, 0)
+      row.push(v)
+      if (i && last.length) b.index.push(last[i - 1], v, last[i], last[i - 1], row[i - 1], v)
     }
     last = row
   }
 }
-function pine(b: Batch, p: P, h: number, far = false) {
+export function pine(b: Batch, p: P, h: number, far = false) {
   const green = pick([0x286453, 0x32725d, 0x1e5249, 0x44765a, 0x547c49, 0x235547])
   if (!far) {
     b.post(p, h * 0.86, h * 0.035, h * 0.009, 0x624231, 5)
@@ -137,8 +162,7 @@ export function tree(b: Batch, x: number, z: number, h: number, amber = false) {
   }
 }
 export function garden(b: Batch) {
-  ground(b)
-  for (let i = 0; i < 670; i++) {
+  for (let i = 0; i < 580; i++) {
     const z = rand(-69, 70),
       x = rand(-65, -8)
     if (
@@ -224,53 +248,6 @@ export function meadow(b: Batch) {
             Leaf,
           )
       }
-    }
-  }
-}
-export function distant(b: Batch) {
-  // Receding ranges on both sides of the estuary.
-  for (let layer = 0; layer < 4; layer++) {
-    const radius = 158 + layer * 138
-    for (let j = 0; j < 86; j++) {
-      const a = (j * tau) / 86
-      if (abs(cos(a)) < 0.17 && layer < 3) continue
-      const h =
-        (16 + layer * 13) *
-        (1.19 + cos(a * 9 + layer) * 0.35 + cos(a * 14) * 0.15) *
-        rand(0.63, 1.52) *
-        (0.22 + 0.78 * smooth(abs(cos(a)) / 0.58))
-      const x = cos(a) * radius,
-        z = sin(a) * radius
-      const w = rand(13, 30) + layer * 14
-      const color = pick([0x36705c, 0x426457, 0x345c56, 0x456a5a])
-      b.blob([x, -4, z], w, h, w, color, 10, 6, 0.29, Ground)
-      if (layer === 0 && h > 10)
-        for (let k = 0; k < 34; k++) {
-          const f = rand(-0.81, 0.81)
-          const base = h * (0.62 - 0.37 * f * f) * rand(0.66, 1.06)
-          b.post([x - w * 0.61, -1, z + w * f], base + 1, 3.1, 1.12, color, 5, 0, false)
-          pine(b, [x - w * 0.61, base, z + w * f], rand(2, 7), true)
-        }
-    }
-  }
-  for (const [x, z, w, h] of [
-    [64, -65, 18, 8],
-    [84, -7, 16, 10],
-    [36, 64, 23, 15],
-    [-48, -83, 33, 17],
-    [-70, 53, 33, 33],
-    [110, -49, 29, 28],
-    [-95, -8, 44, 48],
-  ]) {
-    b.blob([x, -3, z], w, h + 3, w * 0.72, 0x646557, 13, 6, 0.17, Ground)
-    for (let j = 0; j < 52; j++) {
-      const a = rand(0, tau),
-        r = rand(0.21, 1.06)
-      const p: P = [x + w * r * cos(a), -0.8, z + w * r * sin(a) * 0.72]
-      const top = h * (1.16 - r * 0.73) * rand(0.71, 1.15)
-      b.post(p, top, 5, 3.1, pick([0x726a5c, 0x555753, 0x716862]), 7, Ground)
-      b.blob(offset(p, 0, top, 0), 3.35, 1.77, 3.35, 0x73903c, 7, 3, 0.16, Leaf)
-      for (let k = 0; k < 3; k++) pine(b, radial(p, 1.82, k * 2.1, top), rand(2, 7), true)
     }
   }
 }
